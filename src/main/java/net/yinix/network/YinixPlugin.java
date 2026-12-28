@@ -130,7 +130,7 @@ public final class YinixPlugin extends JavaPlugin implements CommandExecutor {
                 linkingService.registerDiscord(jda);
                 moderationService.registerDiscord(jda);
                 yunaService.registerDiscord(jda);
-                new DiscordConfigCommand(configManager, messages).registerDiscord(jda);
+                new DiscordConfigCommand(configManager, schedulerUtil, messages).registerDiscord(jda);
                 discordCommands = new DiscordCommandRegistry(configManager, messages);
                 discordCommands.register(jda);
             }

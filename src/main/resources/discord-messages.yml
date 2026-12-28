@@ -8,6 +8,7 @@ discord:
     link-description: 'Link your Minecraft account'
     link-code-option: 'The 6-character code from /link in-game'
     config-description: 'Configure YINIX Network Discord channels'
+    status-description: 'Show live YINIX Network server player counts'
     config-setting-option: 'Channel setting'
     config-channel-option: 'Target Discord channel'
     category-maintenance: 'Maintenance'
@@ -68,6 +69,9 @@ discord:
   config:
     no-permission: 'Only Administrators can use `/config`.'
     set: 'Set `{key}` to <#{channel}> (`{channel_id}`).'
+  status:
+    embed-title: 'YINIX Network Status'
+    embed-body: '**Online:** {online}/{max}\n**Lobby:** {lobby}\n**Survival:** {survival}\n**Duels:** {duels}'
   moderation:
     save-failed: 'Moderation warning save failed (category: {category}). The message remained blocked; no warning count was shown.'
     review-title: '⚖️ Ban Review #{id} — {player}'

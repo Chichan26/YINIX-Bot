@@ -57,7 +57,8 @@ public final class DiscordCommandRegistry {
                 Commands.slash("config", messages.discord("commands.config-description", Map.of()))
                         .setDefaultPermissions(DefaultMemberPermissions.enabledFor(Permission.ADMINISTRATOR))
                         .addOptions(configSetting)
-                        .addOption(OptionType.CHANNEL, "channel", messages.discord("commands.config-channel-option", Map.of()), true)
+                        .addOption(OptionType.CHANNEL, "channel", messages.discord("commands.config-channel-option", Map.of()), true),
+                Commands.slash("status", messages.discord("commands.status-description", Map.of()))
         );
         for (var guild : current.getGuilds()) guild.updateCommands().addCommands(commands).queue();
     }
