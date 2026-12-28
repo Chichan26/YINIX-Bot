@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.4.16] - 2026-12-28
+## [1.5.0] - 2026-12-28
 ### Fixed
 - Fixed double-chest hopper/minecart draining exploit, double-chest `/chest` desync, projectile/environmental storage-vehicle destruction, and off-hand theft double-counting in `ContainerProtectionService`.
 - Fixed `/setlobby` silently skipping `executeUpdate()`, wired `/pvp`, unified teleport destination safety checks, flushed Survival locations on shutdown, and gated verbose teleport logs behind `join-teleport.debug`.
