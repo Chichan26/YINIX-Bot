@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
 
@@ -63,47 +64,68 @@ public final class DatabaseManager {
         if ("mariadb".equals(dialect)) {
             sql = sql.replace("INTEGER PRIMARY KEY AUTOINCREMENT", "BIGINT PRIMARY KEY AUTO_INCREMENT");
         }
-        try (Connection conn = getConnection(); Statement stmt = conn.createStatement()) {
+        try (Connection conn = getConnection()) {
             conn.setAutoCommit(false);
-            for (String statement : sql.split(";")) {
-                String trimmed = statement.trim();
-                if (!trimmed.isEmpty()) {
-                    stmt.execute(trimmed);
-                }
-            }
-            if (!columnExists(conn, "warnings", "revoke_reason")) stmt.execute("ALTER TABLE warnings ADD COLUMN revoke_reason TEXT");
-            if (!columnExists(conn, "mutes", "source")) stmt.execute("ALTER TABLE mutes ADD COLUMN source VARCHAR(16) NOT NULL DEFAULT 'manual'");
-            stmt.execute("CREATE TABLE IF NOT EXISTS teleport_locations (destination VARCHAR(16) PRIMARY KEY, world VARCHAR(128) NOT NULL, x DOUBLE NOT NULL, y DOUBLE NOT NULL, z DOUBLE NOT NULL, yaw FLOAT NOT NULL, pitch FLOAT NOT NULL, saved_by VARCHAR(36) NOT NULL, saved_at BIGINT NOT NULL)");
-            stmt.execute("CREATE TABLE IF NOT EXISTS survival_locations (mc_uuid TEXT PRIMARY KEY, world TEXT, x REAL, y REAL, z REAL, yaw REAL, pitch REAL, saved_at INTEGER)");
-            try (var dup = conn.prepareStatement("SELECT mc_uuid, MAX(id) keep_id FROM ban_reviews WHERE status='PENDING' GROUP BY mc_uuid HAVING COUNT(*) > 1")) {
-                try (var rows = dup.executeQuery()) {
-                    int superseded = 0;
-                    while (rows.next()) try (var mark = conn.prepareStatement("UPDATE ban_reviews SET status='SUPERSEDED' WHERE mc_uuid=? AND status='PENDING' AND id<>?")) {
-                        mark.setString(1, rows.getString(1)); mark.setLong(2, rows.getLong(2)); superseded += mark.executeUpdate();
+            try (Statement stmt = conn.createStatement()) {
+                for (String statement : sql.split(";")) {
+                    String trimmed = statement.trim();
+                    if (!trimmed.isEmpty()) {
+                        stmt.execute(trimmed);
                     }
-                    if (superseded > 0) logger.info("Warning migration marked " + superseded + " duplicate pending review(s) as SUPERSEDED.");
                 }
-            }
-            if ("mariadb".equals(dialect)) {
-                if (!columnExists(conn, "ban_reviews", "pending_mc_uuid")) {
-                    try { stmt.execute("ALTER TABLE ban_reviews ADD COLUMN pending_mc_uuid VARCHAR(36) AS (CASE WHEN status = 'PENDING' THEN mc_uuid ELSE NULL END) PERSISTENT"); }
-                    catch (SQLException unsupported) { throw new SQLException("MariaDB cannot apply the generated-column pending-review uniqueness migration; upgrade MariaDB or migrate manually.", unsupported); }
+                if (!columnExists(conn, "warnings", "revoke_reason")) {
+                    stmt.execute("ALTER TABLE warnings ADD COLUMN revoke_reason TEXT");
                 }
-                stmt.execute("CREATE UNIQUE INDEX IF NOT EXISTS uq_pending_ban_review_player ON ban_reviews (pending_mc_uuid)");
-            } else {
-                stmt.execute("DROP INDEX IF EXISTS uq_pending_ban_review_player");
-                stmt.execute("CREATE UNIQUE INDEX IF NOT EXISTS uq_pending_ban_review_player ON ban_reviews (mc_uuid) WHERE status = 'PENDING'");
+                if (!columnExists(conn, "mutes", "source")) {
+                    stmt.execute("ALTER TABLE mutes ADD COLUMN source VARCHAR(16) NOT NULL DEFAULT 'manual'");
+                }
+                stmt.execute("CREATE TABLE IF NOT EXISTS teleport_locations (destination VARCHAR(16) PRIMARY KEY, world VARCHAR(128) NOT NULL, x DOUBLE NOT NULL, y DOUBLE NOT NULL, z DOUBLE NOT NULL, yaw FLOAT NOT NULL, pitch FLOAT NOT NULL, saved_by VARCHAR(36) NOT NULL, saved_at BIGINT NOT NULL)");
+                stmt.execute("CREATE TABLE IF NOT EXISTS survival_locations (mc_uuid VARCHAR(36) PRIMARY KEY, world VARCHAR(128) NOT NULL, x DOUBLE NOT NULL, y DOUBLE NOT NULL, z DOUBLE NOT NULL, yaw FLOAT NOT NULL, pitch FLOAT NOT NULL, saved_at BIGINT NOT NULL)");
+                try (var dup = conn.prepareStatement("SELECT mc_uuid, MAX(id) keep_id FROM ban_reviews WHERE status='PENDING' GROUP BY mc_uuid HAVING COUNT(*) > 1");
+                     var rows = dup.executeQuery()) {
+                    int superseded = 0;
+                    while (rows.next()) {
+                        try (var mark = conn.prepareStatement("UPDATE ban_reviews SET status='SUPERSEDED' WHERE mc_uuid=? AND status='PENDING' AND id<>?")) {
+                            mark.setString(1, rows.getString(1));
+                            mark.setLong(2, rows.getLong(2));
+                            superseded += mark.executeUpdate();
+                        }
+                    }
+                    if (superseded > 0) {
+                        logger.info("Warning migration marked " + superseded + " duplicate pending review(s) as SUPERSEDED.");
+                    }
+                }
+                if ("mariadb".equals(dialect)) {
+                    if (!columnExists(conn, "ban_reviews", "pending_mc_uuid")) {
+                        try {
+                            stmt.execute("ALTER TABLE ban_reviews ADD COLUMN pending_mc_uuid VARCHAR(36) AS (CASE WHEN status = 'PENDING' THEN mc_uuid ELSE NULL END) PERSISTENT");
+                        } catch (SQLException unsupported) {
+                            throw new SQLException("MariaDB cannot apply the generated-column pending-review uniqueness migration; upgrade MariaDB or migrate manually.", unsupported);
+                        }
+                    }
+                    stmt.execute("CREATE UNIQUE INDEX IF NOT EXISTS uq_pending_ban_review_player ON ban_reviews (pending_mc_uuid)");
+                } else {
+                    stmt.execute("DROP INDEX IF EXISTS uq_pending_ban_review_player");
+                    stmt.execute("CREATE UNIQUE INDEX IF NOT EXISTS uq_pending_ban_review_player ON ban_reviews (mc_uuid) WHERE status = 'PENDING'");
+                }
+                conn.commit();
+            } catch (SQLException failure) {
+                try {
+                    conn.rollback();
+                } catch (SQLException rollbackErr) {
+                    failure.addSuppressed(rollbackErr);
+                }
+                logger.log(Level.SEVERE, "Database migration failed; transaction rolled back. Plugin cannot start safely.", failure);
+                throw failure;
             }
-            conn.commit();
-        } catch (SQLException failure) {
-            logger.log(java.util.logging.Level.SEVERE, "Database migration failed; transaction rolled back. Plugin cannot start safely.", failure);
-            throw failure;
         }
-        logger.info("Database initialized (" + dialect + ") and warning revocation migration applied.");
+        logger.info("Database initialized (" + dialect + ") and migrations applied.");
     }
 
     private boolean columnExists(Connection conn, String table, String column) throws SQLException {
-        try (var rs = conn.getMetaData().getColumns(null, null, table, column)) { return rs.next(); }
+        try (var rs = conn.getMetaData().getColumns(null, null, table, column)) {
+            return rs.next();
+        }
     }
 
     private String loadResource(String path) throws SQLException {
