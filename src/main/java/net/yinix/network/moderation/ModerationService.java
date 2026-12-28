@@ -484,7 +484,8 @@ public final class ModerationService extends ListenerAdapter implements MuteServ
 
     @EventHandler(ignoreCancelled = true)
     public void onBook(PlayerEditBookEvent event) {
-        String joined = String.join(" ", event.getNewBookMeta().getPages());
+        String joined = String.join(" ", event.getNewBookMeta().pages().stream()
+                .map(c -> PlainTextComponentSerializer.plainText().serialize(c)).toList());
         if (filter.evaluate(joined).flagged()) {
             event.setCancelled(true);
             event.getPlayer().sendMessage(messages.minecraft("moderation.book-blocked", Map.of()));
