@@ -7,7 +7,7 @@ messages:
   commands:
     yinix:
       description: 'Manage YINIX status, configuration, and message previews.'
-    usage: '/yinix status | reload | preview key'
+      usage: '/yinix status | reload | preview key'
     link:
       description: 'Link your Minecraft account with Discord.'
       usage: '/link [confirm|deny]'

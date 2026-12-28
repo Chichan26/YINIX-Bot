@@ -171,12 +171,19 @@ public final class YinixPlugin extends JavaPlugin implements CommandExecutor {
             return true;
         }
         if (args.length == 0 || "status".equalsIgnoreCase(args[0])) {
-            boolean dbOk = databaseManager != null && databaseManager.isHealthy();
-            String dialect = databaseManager != null ? databaseManager.getDialect() : "none";
-            String jdaStatus = discordService != null ? discordService.getStatus() : "unknown";
-            sender.sendMessage(messages.minecraft("yinix.version", Map.of("version", getPluginMeta().getVersion())));
-            sender.sendMessage(messages.minecraft("yinix.database", Map.of("dialect", dialect, "status", dbOk ? "OK" : "DOWN")));
-            sender.sendMessage(messages.minecraft("yinix.discord", Map.of("status", jdaStatus)));
+            String version = getPluginMeta().getVersion();
+            schedulerUtil.runAsync(() -> {
+                boolean dbOk = databaseManager != null && databaseManager.isHealthy();
+                String dialect = databaseManager != null ? databaseManager.getDialect() : "none";
+                String jdaStatus = discordService != null ? discordService.getStatus() : "unknown";
+                Runnable reply = () -> {
+                    sender.sendMessage(messages.minecraft("yinix.version", Map.of("version", version)));
+                    sender.sendMessage(messages.minecraft("yinix.database", Map.of("dialect", dialect, "status", dbOk ? "OK" : "DOWN")));
+                    sender.sendMessage(messages.minecraft("yinix.discord", Map.of("status", jdaStatus)));
+                };
+                if (sender instanceof org.bukkit.entity.Player player) schedulerUtil.runEntity(player, reply, null);
+                else schedulerUtil.runGlobal(reply);
+            });
             return true;
         }
         if ("preview".equalsIgnoreCase(args[0])) {
@@ -224,10 +231,12 @@ public final class YinixPlugin extends JavaPlugin implements CommandExecutor {
             sender.sendMessage(messages.minecraft("yinix.reload-started", Map.of()));
             java.util.concurrent.CompletableFuture.runAsync(() -> {
                 configManager.reload();
+                chatFilter.reload();
                 announcementService.reloadTemplates();
                 yunaService.reloadKnowledge();
                 yunaService.reloadPersona();
                 messages.reloadAsync().join();
+                survivalLocationListener.start();
                 if (discordCommands != null) discordCommands.refresh();
             }).whenComplete((ignored, error) -> {
                 var response = error == null
