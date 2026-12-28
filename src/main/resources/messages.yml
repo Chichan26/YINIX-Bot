@@ -19,10 +19,10 @@ messages:
       usage: '/alts allow player1 player2 [note]'
     warn:
       description: 'Manage player warnings.'
-      usage: '/warn add | view ...'
+      usage: '/warn add | view | remove | clear ...'
     mute:
       description: 'Mute a player.'
-      usage: '/mute player [reason]'
+      usage: '/mute player [duration] [reason...]'
     unmute:
       description: 'Unmute a player.'
       usage: '/unmute player'
@@ -141,8 +141,11 @@ messages:
     ban-kick: '<red>You have been banned (Review #{id}).'
     gui-title: 'YINIX Ban Reviews (L=Approve, R=Reject)'
     gui-item: 'Review #{id} ({uuid})'
+    gui-evidence: '<gray>Evidence: <white>{evidence}'
     gui-approve: '<green>Left-Click: Approve Ban'
     gui-reject: '<red>Right-Click: Reject'
+    mute-usage: '<yellow>Usage: /mute player [duration] [reason...]'
+    unmute-usage: '<yellow>Usage: /unmute player'
     mute-success: '<green>Muted {player} for {duration}.'
     unmute-success: '<green>Unmuted {player}.'
     warning-view: '<yellow>Warnings are tracked in the database ({days}-day expiry).'
