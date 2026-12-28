@@ -32,7 +32,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 
 /** Main entry point for YINIXNetwork (Folia/CanvasMC compatible). */
-public final class YinixPlugin extends JavaPlugin implements CommandExecutor {
+public final class YinixPlugin extends JavaPlugin implements CommandExecutor, org.bukkit.command.TabCompleter {
     private ConfigManager configManager;
     private MessageCatalog messages;
     private SchedulerUtil schedulerUtil;
@@ -152,6 +152,8 @@ public final class YinixPlugin extends JavaPlugin implements CommandExecutor {
 
     @Override
     public void onDisable() {
+        Bukkit.getAsyncScheduler().cancelTasks(this);
+        Bukkit.getGlobalRegionScheduler().cancelTasks(this);
         if (survivalLocationListener != null) {
             survivalLocationListener.stop();
             survivalLocationListener.flushOnDisable();
@@ -198,7 +200,7 @@ public final class YinixPlugin extends JavaPlugin implements CommandExecutor {
                 if (!messages.keys(true).contains(discordKey)) {
                     sender.sendMessage(messages.minecraft("yinix-preview-not-found", Map.of("key", key)));
                 } else {
-                    sender.sendMessage(messages.minecraft("yinix.discord-preview", Map.of("key", discordKey, "text", messages.discord(discordKey, samples))));
+                    sender.sendMessage(messages.minecraft("common.discord-preview", Map.of("key", discordKey, "text", messages.discord(discordKey, samples))));
                 }
             } else {
                 sender.sendMessage(messages.minecraft("common.preview-header", Map.of("key", key)));
@@ -238,6 +240,7 @@ public final class YinixPlugin extends JavaPlugin implements CommandExecutor {
                 yunaService.reloadPersona();
                 messages.reloadAsync().join();
                 survivalLocationListener.start();
+                discordService.updateActivity(configManager.getDiscordActivity());
                 if (discordCommands != null) discordCommands.refresh();
             }).whenComplete((ignored, error) -> {
                 var response = error == null
@@ -252,25 +255,53 @@ public final class YinixPlugin extends JavaPlugin implements CommandExecutor {
         return true;
     }
 
+    @Override
+    public java.util.List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (!sender.hasPermission("yinix.admin")) return java.util.List.of();
+        if (args.length == 1) {
+            return java.util.List.of("status", "reload", "preview", "debugmsg").stream()
+                    .filter(s -> s.startsWith(args[0].toLowerCase())).toList();
+        }
+        if (args.length == 2 && ("preview".equalsIgnoreCase(args[0]) || "debugmsg".equalsIgnoreCase(args[0]))) {
+            String prefix = args[1].toLowerCase();
+            java.util.List<String> keys = new java.util.ArrayList<>(messages.keys(false));
+            if ("preview".equalsIgnoreCase(args[0])) {
+                for (String dk : messages.keys(true)) keys.add("discord:" + dk);
+            }
+            return keys.stream().filter(k -> k.toLowerCase().startsWith(prefix)).limit(30).toList();
+        }
+        return java.util.List.of();
+    }
+
     private Map<String, String> sampleMessageValues() {
         return Map.ofEntries(
                 Map.entry("player", "SamplePlayer"), Map.entry("player1", "SampleOne"),
-                Map.entry("player2", "SampleTwo"), Map.entry("discord", "ExampleDiscord#0001"),
+                Map.entry("player2", "SampleTwo"), Map.entry("players", "SampleOne, SampleTwo"),
+                Map.entry("discord", "ExampleDiscord#0001"),
                 Map.entry("code", "A1B2C3"), Map.entry("duration", "10 minutes"),
                 Map.entry("count", "2"), Map.entry("reason", "Sample reason"),
                 Map.entry("rule", "Sample server rule"), Map.entry("evidence", "Sample flagged text"),
-                Map.entry("end_time", "2026-12-18 12:00 UTC"), Map.entry("next", "1 hour mute"),
+                Map.entry("end_time", "2026-12-18 12:00 UTC"), Map.entry("created", "2026-12-18 12:00 UTC"),
+                Map.entry("revoked_at", "2026-12-18 12:30 UTC"), Map.entry("revoker", "SampleStaff"),
+                Map.entry("revoke_reason", "Sample revoke reason"), Map.entry("mute", "yes"),
+                Map.entry("next", "1 hour mute"), Map.entry("days", "60"),
                 Map.entry("expiry", "2027-02-16 12:00 UTC"), Map.entry("id", "42"),
                 Map.entry("uuid", "00000000-0000-0000-0000-000000000000"), Map.entry("mode", "Survival"),
                 Map.entry("message", "Sample message"), Map.entry("owner", "SampleOwner"),
                 Map.entry("status", "OK"), Map.entry("dialect", "sqlite"),
                 Map.entry("version", getPluginMeta().getVersion()), Map.entry("key", "survival-chat"),
+                Map.entry("text", "Sample text"), Map.entry("raw", "Sample raw"),
+                Map.entry("names", "player"), Map.entry("rendered", "Sample rendered"),
                 Map.entry("channel", "#sample"), Map.entry("channel_id", "1234567890"),
                 Map.entry("timestamp", "1797595200"), Map.entry("category", "UPDATE"),
                 Map.entry("title", "Sample title"), Map.entry("author", "SampleStaff"),
                 Map.entry("result", "APPROVED"), Map.entry("actor", "SampleAdmin"),
                 Map.entry("matches", "SampleAltOne\n• SampleAltTwo"), Map.entry("action", "joined"),
                 Map.entry("reply", "Sample Yuna reply"), Map.entry("seconds", "12"),
+                Map.entry("filled", "▰▰▰"), Map.entry("empty", "▱▱▱▱▱▱▱"),
+                Map.entry("destination", "lobby"), Map.entry("note", ""),
+                Map.entry("online", "12"), Map.entry("max", "100"),
+                Map.entry("lobby", "2"), Map.entry("survival", "8"), Map.entry("duels", "2"),
                 Map.entry("error", "Sample error")
         );
     }

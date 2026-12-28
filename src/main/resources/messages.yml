@@ -32,6 +32,18 @@ messages:
     chest:
       description: 'Manage container protection.'
       usage: '/chest public | private | trust | untrust | info | override'
+    setlobby:
+      description: 'Save the Lobby or PvP teleport location.'
+      usage: '/setlobby lobby | pvp [confirm]'
+    lobby:
+      description: 'Teleport to the Lobby.'
+      usage: '/lobby'
+    survival:
+      description: 'Return to your last Survival location.'
+      usage: '/survival'
+    pvp:
+      description: 'Teleport to the PvP lobby.'
+      usage: '/pvp'
   common:
     no-permission: '<red>You do not have permission to use this command.'
     players-only: '<red>Players only.'
