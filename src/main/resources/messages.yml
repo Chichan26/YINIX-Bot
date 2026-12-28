@@ -111,6 +111,7 @@ messages:
     override-enabled: '<green>Chest override enabled.'
     target-container: '<red>Look at a protected container within 5 blocks.'
     info: '<gold>[Container] <gray>Owner: <white>{owner} <gray>Mode: <aqua>{mode}'
+    trusted-list: '<gold>[Container] <gray>Trusted: <white>{players}'
     not-owner: '<red>You do not own this container.'
     public: '<green>Container is now PUBLIC.'
     private-mode: '<green>Container is now PRIVATE.'

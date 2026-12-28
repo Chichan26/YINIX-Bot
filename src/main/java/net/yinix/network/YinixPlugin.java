@@ -83,7 +83,7 @@ public final class YinixPlugin extends JavaPlugin implements CommandExecutor {
         yunaService = new YunaService(this, configManager, discordService, eventBus, messages);
         chatFilter = new ChatFilter(this);
         moderationService = new ModerationService(configManager, databaseManager, schedulerUtil, discordService, auditService, chatFilter, messages);
-        containerProtectionService = new ContainerProtectionService(this, moderationService, auditService, messages);
+        containerProtectionService = new ContainerProtectionService(this, configManager, moderationService, auditService, messages);
         locationRepository = new net.yinix.network.teleport.LocationRepository(databaseManager, configManager, getLogger());
         joinTeleportService = new JoinTeleportService(this, configManager, schedulerUtil, messages, databaseManager, locationRepository);
         survivalLocationListener = new net.yinix.network.teleport.SurvivalLocationListener(this, databaseManager, schedulerUtil, configManager);
