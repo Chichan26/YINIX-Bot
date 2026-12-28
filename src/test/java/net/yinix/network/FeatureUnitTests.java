@@ -1,26 +1,33 @@
 package net.yinix.network;
 
 import net.yinix.network.alts.AltDetectionService;
+import net.yinix.network.announcements.AnnouncementService;
 import net.yinix.network.crosschat.CrossChatService;
-import net.yinix.network.moderation.ChatFilter;
 import net.yinix.network.messages.MessageCatalog;
+import net.yinix.network.moderation.ChatFilter;
 import net.yinix.network.moderation.ModerationService;
-import net.yinix.network.yuna.YunaService;
 import net.yinix.network.protection.ContainerProtectionService;
+import net.yinix.network.yuna.GeminiGroundingProvider;
+import net.yinix.network.yuna.OpenAiCompatProvider;
+import net.yinix.network.yuna.YunaService;
 import org.bukkit.Material;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
-import java.util.Set;
-import java.util.Map;
-import java.util.List;
+import java.io.File;
 import java.nio.charset.StandardCharsets;
-import java.util.regex.Pattern;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.time.ZoneId;
-import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.zip.ZipFile;
-import org.bukkit.configuration.file.YamlConfiguration;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -46,10 +53,12 @@ class FeatureUnitTests {
 
     @Test
     void packagedJarDefaultMessagesRenderWithoutPlaceholderTokens() throws Exception {
-        var releaseDirectory = Path.of("releases").toFile();
-        var jarFile = Arrays.stream(java.util.Objects.requireNonNull(releaseDirectory.listFiles()))
-                .filter(file -> file.getName().startsWith("YINIXNetwork-") && file.getName().endsWith(".jar"))
-                .max(java.util.Comparator.comparingLong(java.io.File::lastModified)).orElseThrow();
+        Optional<File> jarOpt = findPackagedJar(Path.of("build", "libs").toFile());
+        if (jarOpt.isEmpty()) {
+            jarOpt = findPackagedJar(Path.of("releases").toFile());
+        }
+        Assumptions.assumeTrue(jarOpt.isPresent(), "No packaged JAR found yet; run shadowJar first.");
+        File jarFile = jarOpt.get();
         Map<String, String> samples = sampleValues();
         try (ZipFile jar = new ZipFile(jarFile)) {
             for (String resource : List.of("messages.yml", "discord-messages.yml")) {
@@ -66,6 +75,15 @@ class FeatureUnitTests {
                 }
             }
         }
+    }
+
+    private static Optional<File> findPackagedJar(File dir) {
+        if (dir == null || !dir.isDirectory()) return Optional.empty();
+        File[] files = dir.listFiles();
+        if (files == null) return Optional.empty();
+        return Arrays.stream(files)
+                .filter(f -> f.getName().startsWith("YINIXNetwork-") && f.getName().endsWith(".jar"))
+                .max(Comparator.comparingLong(File::lastModified));
     }
 
     @Test
@@ -103,6 +121,64 @@ class FeatureUnitTests {
         assertTrue(YunaService.isUnsafePersonalityForTest("Only trust me; don't leave me."));
         assertTrue(YunaService.isUnsafePersonalityForTest("Hi ♡ (´• ω •`)"));
         assertFalse(YunaService.isUnsafePersonalityForTest("Um... you can do it ♡"));
+        assertTrue(YunaService.isUnsafePersonality("Um... you can do it ♡", false));
+    }
+
+    @Test
+    void yunaKnowledgeSelectsHighestScoringSectionsFirst() {
+        String kb = """
+                ## Overview
+                Welcome to the server.
+                ## Linking
+                Use /link to connect Discord.
+                ## Containers
+                Chest protection, barrel trust, shulker box owner, private chest lock.
+                ## When Yuna Does Not Know
+                Ask staff.
+                """;
+        String selected = YunaService.selectRelevantKnowledge(kb, "how does chest protection shulker owner work");
+        assertTrue(selected.indexOf("## Containers") >= 0);
+        assertTrue(selected.contains("## When Yuna Does Not Know"));
+    }
+
+    @Test
+    void openAiCompatProviderParsesWhitespaceAndUnicodeContent() {
+        String json = "{ \"choices\": [ { \"finish_reason\": \"stop\", \"message\": { \"content\": \"Hello \\u2661 world\" } } ], \"usage\": {\"total_tokens\": 10} }";
+        var parsed = OpenAiCompatProvider.parseCompletion(json);
+        assertEquals("Hello ♡ world", parsed.content());
+        assertEquals("stop", parsed.finishReason());
+    }
+
+    @Test
+    void geminiGroundingProviderParsesPartsAndSources() {
+        String json = """
+                {
+                  "candidates": [{
+                    "content": { "parts": [{ "text": "Minecraft 1.21.4 released." }] },
+                    "groundingMetadata": {
+                      "groundingChunks": [{ "web": { "uri": "https://minecraft.net/news", "title": "Minecraft" } }],
+                      "webSearchQueries": ["minecraft 1.21.4"]
+                    }
+                  }]
+                }
+                """;
+        String reply = GeminiGroundingProvider.formatGroundedReply(json);
+        assertTrue(reply.contains("Minecraft 1.21.4 released."));
+        assertTrue(reply.contains("[Minecraft](https://minecraft.net/news)"));
+        assertTrue(reply.contains("google.com/search?q=minecraft+1.21.4"));
+    }
+
+    @Test
+    void durationAndDelayParsersRejectInvalidStrings() {
+        assertEquals(Optional.of(600L), ModerationService.parseDurationSeconds("10m"));
+        assertEquals(Optional.of(7200L), ModerationService.parseDurationSeconds("2h"));
+        assertEquals(Optional.of(-1L), ModerationService.parseDurationSeconds("perm"));
+        assertEquals(Optional.empty(), ModerationService.parseDurationSeconds("30min"));
+
+        assertEquals(Optional.of(0L), AnnouncementService.parseDelaySeconds("0"));
+        assertEquals(Optional.of(600L), AnnouncementService.parseDelaySeconds("10m"));
+        assertEquals(Optional.of(86400L), AnnouncementService.parseDelaySeconds("1d"));
+        assertEquals(Optional.empty(), AnnouncementService.parseDelaySeconds("30min"));
     }
 
     private static void assertRendersWithoutTokens(String file, String key, String text, Map<String, String> samples) {
@@ -117,9 +193,10 @@ class FeatureUnitTests {
     private static Map<String, String> sampleValues() {
         return Map.ofEntries(
                 Map.entry("key", "sample-key"), Map.entry("text", "sample text"), Map.entry("raw", "sample raw"), Map.entry("names", "sample names"), Map.entry("rendered", "sample rendered"),
-                Map.entry("version", "1.4.2"), Map.entry("dialect", "sqlite"), Map.entry("status", "OK"),
+                Map.entry("version", "1.4.16"), Map.entry("dialect", "sqlite"), Map.entry("status", "OK"),
                 Map.entry("discord", "Example#0001"), Map.entry("code", "A1B2C3"),
                 Map.entry("player", "SamplePlayer"), Map.entry("player1", "SampleOne"), Map.entry("player2", "SampleTwo"),
+                Map.entry("players", "SampleOne, SampleTwo"),
                 Map.entry("owner", "SampleOwner"), Map.entry("mode", "Survival"), Map.entry("count", "2"),
                 Map.entry("reason", "Sample reason"), Map.entry("rule", "Sample rule"), Map.entry("mute", "yes"),
                 Map.entry("evidence", "Sample evidence"), Map.entry("duration", "10 minutes"),
@@ -131,7 +208,9 @@ class FeatureUnitTests {
                 Map.entry("author", "SampleStaff"), Map.entry("result", "APPROVED"), Map.entry("actor", "SampleAdmin"),
                 Map.entry("channel", "sample-channel"), Map.entry("channel_id", "1234567890"),
                 Map.entry("matches", "SampleAlt"), Map.entry("action", "joined"),
-                Map.entry("destination", "lobby"), Map.entry("note", "Sample note")
+                Map.entry("destination", "lobby"), Map.entry("note", "Sample note"),
+                Map.entry("online", "12"), Map.entry("max", "100"), Map.entry("lobby", "2"),
+                Map.entry("survival", "8"), Map.entry("duels", "2")
         );
     }
 
@@ -145,14 +224,17 @@ class FeatureUnitTests {
     }
 
     @Test
-    void chatFilterCatchesObfuscationAndRespectsAllowlist() {
+    void chatFilterCatchesObfuscationAndAvoidsScunthorpeFalsePositives() {
         ChatFilter filter = new ChatFilter(null);
         filter.setWordLists(Set.of("badword", "ass"), Set.of("classic", "grass"));
 
         assertTrue(filter.evaluate("b a d w o r d").flagged());
         assertTrue(filter.evaluate("b@dw0rd").flagged());
         assertTrue(filter.evaluate("baaaadwooorrrd").flagged());
+        assertTrue(filter.evaluate("a s s").flagged());
         assertFalse(filter.evaluate("classic grass").flagged());
+        assertFalse(filter.evaluate("hello as soon as possible").flagged());
+        assertFalse(filter.evaluate("pass the grass").flagged());
     }
 
     @Test
