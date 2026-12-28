@@ -46,6 +46,11 @@ public final class OpenAiCompatProvider implements AiProvider {
 
     @Override
     public CompletableFuture<String> complete(String systemPrompt, List<Message> history, String userPrompt) {
+        return complete(systemPrompt, history, userPrompt, 220);
+    }
+
+    @Override
+    public CompletableFuture<String> complete(String systemPrompt, List<Message> history, String userPrompt, int maxTokens) {
         if (apiKey == null || apiKey.isBlank()) {
             return CompletableFuture.failedFuture(new IllegalStateException("Missing AI API key"));
         }
@@ -58,7 +63,7 @@ public final class OpenAiCompatProvider implements AiProvider {
 
         JsonObject payload = new JsonObject();
         payload.addProperty("model", model);
-        payload.addProperty("max_tokens", 220);
+        payload.addProperty("max_tokens", Math.max(40, maxTokens));
         payload.addProperty("temperature", 0.3);
         payload.add("messages", messages);
 

@@ -108,9 +108,9 @@ yuna:
   memory:
     enabled: true
     persist: true
-    max-turns: 4
+    max-turns: 3
     ttl-minutes: 20
-    max-chars: 1200
+    max-chars: 900
   allow-general-answers: true
   cooldown-seconds: 30
   daily-quota: 0
