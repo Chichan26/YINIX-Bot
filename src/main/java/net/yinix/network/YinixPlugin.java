@@ -80,7 +80,7 @@ public final class YinixPlugin extends JavaPlugin implements CommandExecutor {
         crossChatService = new CrossChatService(configManager, eventBus, schedulerUtil, messages);
         linkingService = new AccountLinkingService(configManager, databaseManager, schedulerUtil, identityResolver, auditService, messages);
         altDetectionService = new AltDetectionService(this, configManager, databaseManager, discordService, auditService, schedulerUtil, getLogger(), messages);
-        yunaService = new YunaService(this, configManager, discordService, eventBus, messages);
+        yunaService = new YunaService(this, configManager, discordService, eventBus, schedulerUtil, messages);
         chatFilter = new ChatFilter(this);
         moderationService = new ModerationService(configManager, databaseManager, schedulerUtil, discordService, auditService, chatFilter, messages);
         containerProtectionService = new ContainerProtectionService(this, configManager, moderationService, auditService, messages);
@@ -233,6 +233,7 @@ public final class YinixPlugin extends JavaPlugin implements CommandExecutor {
                 configManager.reload();
                 chatFilter.reload();
                 announcementService.reloadTemplates();
+                yunaService.reloadProvider();
                 yunaService.reloadKnowledge();
                 yunaService.reloadPersona();
                 messages.reloadAsync().join();

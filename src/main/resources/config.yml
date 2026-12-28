@@ -105,7 +105,7 @@ yuna:
   daily-quota: 0
   web-search:
     enabled: false
-    model: openai/gpt-oss-20b
+    model: gemini-2.5-flash
     per-player-daily-limit: 3
     server-daily-limit: 30
     include-domains:
