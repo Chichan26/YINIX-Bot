@@ -88,6 +88,7 @@ public final class DatabaseManager {
                 }
                 stmt.execute("CREATE TABLE IF NOT EXISTS teleport_locations (destination VARCHAR(16) PRIMARY KEY, world VARCHAR(128) NOT NULL, x DOUBLE NOT NULL, y DOUBLE NOT NULL, z DOUBLE NOT NULL, yaw FLOAT NOT NULL, pitch FLOAT NOT NULL, saved_by VARCHAR(36) NOT NULL, saved_at BIGINT NOT NULL)");
                 stmt.execute("CREATE TABLE IF NOT EXISTS survival_locations (mc_uuid VARCHAR(36) PRIMARY KEY, world VARCHAR(128) NOT NULL, x DOUBLE NOT NULL, y DOUBLE NOT NULL, z DOUBLE NOT NULL, yaw FLOAT NOT NULL, pitch FLOAT NOT NULL, saved_at BIGINT NOT NULL)");
+                stmt.execute("CREATE TABLE IF NOT EXISTS yuna_memory (actor_key VARCHAR(64) PRIMARY KEY, history_json TEXT NOT NULL, updated_at BIGINT NOT NULL)");
                 try (var dup = conn.prepareStatement("SELECT mc_uuid, MAX(id) keep_id FROM ban_reviews WHERE status='PENDING' GROUP BY mc_uuid HAVING COUNT(*) > 1");
                      var rows = dup.executeQuery()) {
                     int superseded = 0;

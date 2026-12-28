@@ -37,7 +37,7 @@ class DatabaseManagerTest {
                 assertTrue(tables.containsAll(Set.of(
                         "linked_accounts", "warnings", "mutes", "ban_reviews",
                         "ip_hashes", "alt_allowlist", "scheduled_announcements",
-                        "audit_log", "teleport_locations", "survival_locations"
+                        "audit_log", "teleport_locations", "survival_locations", "yuna_memory"
                 )));
 
                 // Insert one PENDING review; a second PENDING review for the same player must violate the partial unique index
