@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.4.16] - 2026-12-28
+### Fixed
+- Fixed double-chest hopper/minecart draining exploit, double-chest `/chest` desync, projectile/environmental storage-vehicle destruction, and off-hand theft double-counting in `ContainerProtectionService`.
+- Fixed `/setlobby` silently skipping `executeUpdate()`, wired `/pvp`, unified teleport destination safety checks, flushed Survival locations on shutdown, and gated verbose teleport logs behind `join-teleport.debug`.
+- Fixed `ModerationService` pending ban-review lookup (`status = 'PENDING'`), in-memory mute clearing on `/warn clear`, async `/banreview` GUI construction, deprecated `BanList` and `BookMeta#getPages` calls, `/mute` custom durations and multi-word reasons, expanded PM filtering, and Scunthorpe false positives in `ChatFilter`.
+- Fixed `CrossChatService` calling `retrieveWebhooks()` per message, unlinked Discord users bypassing the chat filter, phantom Survival join embeds when `join-teleport.enabled` is true, and IO executor shutdown leaks.
+- Fixed MariaDB schema and upsert compatibility (`survival_locations`, `teleport_locations`, `ip_hashes`, `yuna_memory`) and explicit migration rollback.
+- Made `ConfigManager` reloads thread-safe, moved `/yinix status` DB checks async, fixed `/yinix preview discord:<key>`, added `/yinix` tab completion, and wired previously unused `linking.*`, `protection.*`, `alts.*`, and `yuna.*` config keys.
+- Fixed Link Account panel duplication on restart, literal `\\n` alt alerts, invalid announcement schedule delays publishing immediately, and `discord.guild-id` scoping in `DiscordCommandRegistry`.
+
+### Added
+- Upgraded Yuna AI with Gson parsing, `x-goog-api-key` header, 429/timeout grounding retries, domain filtering, custom `yuna.base-url`, channel allow/block lists, `yinix.yuna.bypass`, Discord reply-threading + typing indicator, private in-game error routing, cross-platform + reply-chain persistent `yuna_memory` with daily cleanup, `@Yuna forget`, and token-efficiency caps/caching.
+- Added Discord `/status`, `/announce create|list|cancel`, optional linked Discord role sync, and `/alts check|remove`.
+- Added GitHub Actions CI, real SQLite `DatabaseManagerTest` migration coverage, expanded unit tests, and updated `README.md` / `BUILD.md`.
+
 ## [1.4.11] - 2026-12-20
 ### Added
 - Added `/pvp` and `/survival`, additive Survival last-location storage, world-change/quit/respawn persistence, and Folia-safe destination checks. `/autojoin` remains out of scope.
