@@ -69,6 +69,14 @@ public final class DiscordCommandRegistry {
                         .addOption(OptionType.CHANNEL, "channel", messages.discord("commands.config-channel-option", Map.of()), true),
                 Commands.slash("status", messages.discord("commands.status-description", Map.of()))
         );
+        String configuredGuild = config.getDiscordGuildId();
+        if (configuredGuild != null && !configuredGuild.isBlank()) {
+            var guild = current.getGuildById(configuredGuild.trim());
+            if (guild != null) {
+                guild.updateCommands().addCommands(commands).queue();
+                return;
+            }
+        }
         for (var guild : current.getGuilds()) guild.updateCommands().addCommands(commands).queue();
     }
 
