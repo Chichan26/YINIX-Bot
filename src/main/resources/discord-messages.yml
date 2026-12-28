@@ -121,4 +121,5 @@ discord:
     filtered: 'I cannot repeat that—please ask a staff member for help!'
     busy: 'Yuna is busy right now—please try again in a moment!'
     fallback: 'I am having trouble reaching my brain right now—please ask a staff member for help!'
+    memory-cleared: 'Okay, I cleared our recent conversation memory.'
     prefix: '[Yuna] {reply}'

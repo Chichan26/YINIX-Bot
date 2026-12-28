@@ -100,3 +100,6 @@ permissions:
     default: true
   yinix.pvp:
     default: true
+  yinix.yuna.bypass:
+    description: Bypass Yuna cooldown and daily quota limits.
+    default: op

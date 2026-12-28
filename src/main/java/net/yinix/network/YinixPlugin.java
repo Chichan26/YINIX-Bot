@@ -80,7 +80,7 @@ public final class YinixPlugin extends JavaPlugin implements CommandExecutor, or
         crossChatService = new CrossChatService(configManager, eventBus, schedulerUtil, messages);
         linkingService = new AccountLinkingService(configManager, databaseManager, schedulerUtil, identityResolver, auditService, messages);
         altDetectionService = new AltDetectionService(this, configManager, databaseManager, discordService, auditService, schedulerUtil, getLogger(), messages);
-        yunaService = new YunaService(this, configManager, discordService, eventBus, schedulerUtil, messages);
+        yunaService = new YunaService(this, configManager, databaseManager, discordService, identityResolver, schedulerUtil, messages);
         chatFilter = new ChatFilter(this);
         moderationService = new ModerationService(configManager, databaseManager, schedulerUtil, discordService, auditService, chatFilter, messages);
         containerProtectionService = new ContainerProtectionService(this, configManager, moderationService, auditService, messages);
@@ -92,7 +92,7 @@ public final class YinixPlugin extends JavaPlugin implements CommandExecutor, or
         networkTeleportService = new net.yinix.network.teleport.NetworkTeleportService(this, databaseManager, schedulerUtil, messages, configManager, survivalLocationListener, locationRepository, teleportEffects);
 
         crossChatService.setModerationHooks(moderationService, chatFilter, linkingService);
-        yunaService.setModerationHooks(moderationService, chatFilter);
+        yunaService.setModerationHooks(moderationService, chatFilter, linkingService);
 
         var pm = Bukkit.getPluginManager();
         pm.registerEvents(crossChatService, this);
