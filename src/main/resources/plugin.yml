@@ -56,6 +56,9 @@ commands:
   survival:
     description: ""
     usage: ""
+  pvp:
+    description: ""
+    usage: ""
 
 permissions:
   yinix.admin:
@@ -94,4 +97,6 @@ permissions:
     description: Skip the /lobby countdown.
     default: op
   yinix.survival:
+    default: true
+  yinix.pvp:
     default: true

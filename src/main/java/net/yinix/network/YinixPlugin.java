@@ -85,11 +85,11 @@ public final class YinixPlugin extends JavaPlugin implements CommandExecutor {
         moderationService = new ModerationService(configManager, databaseManager, schedulerUtil, discordService, auditService, chatFilter, messages);
         containerProtectionService = new ContainerProtectionService(this, configManager, moderationService, auditService, messages);
         locationRepository = new net.yinix.network.teleport.LocationRepository(databaseManager, configManager, getLogger());
-        joinTeleportService = new JoinTeleportService(this, configManager, schedulerUtil, messages, databaseManager, locationRepository);
+        joinTeleportService = new JoinTeleportService(this, configManager, schedulerUtil, messages, locationRepository);
         survivalLocationListener = new net.yinix.network.teleport.SurvivalLocationListener(this, databaseManager, schedulerUtil, configManager);
         net.yinix.network.teleport.TeleportEffects teleportEffects = new net.yinix.network.teleport.TeleportEffects(this, configManager);
         lobbyCommandService = new net.yinix.network.teleport.LobbyCommandService(databaseManager, schedulerUtil, messages, configManager, locationRepository, getLogger(), survivalLocationListener, this, teleportEffects);
-        networkTeleportService = new net.yinix.network.teleport.NetworkTeleportService(this, databaseManager, schedulerUtil, messages, configManager, survivalLocationListener, teleportEffects);
+        networkTeleportService = new net.yinix.network.teleport.NetworkTeleportService(this, databaseManager, schedulerUtil, messages, configManager, survivalLocationListener, locationRepository, teleportEffects);
 
         crossChatService.setModerationHooks(moderationService, chatFilter, linkingService);
         yunaService.setModerationHooks(moderationService, chatFilter);
@@ -117,6 +117,7 @@ public final class YinixPlugin extends JavaPlugin implements CommandExecutor {
         bindCmd("setlobby", lobbyCommandService);
         bindCmd("lobby", lobbyCommandService);
         bindCmd("survival", networkTeleportService);
+        bindCmd("pvp", networkTeleportService);
 
         Bukkit.getAsyncScheduler().runAtFixedRate(this, task -> crossChatService.flushOutbound(), 1, 1, TimeUnit.SECONDS);
 
@@ -151,7 +152,10 @@ public final class YinixPlugin extends JavaPlugin implements CommandExecutor {
 
     @Override
     public void onDisable() {
-        if (survivalLocationListener != null) survivalLocationListener.stop();
+        if (survivalLocationListener != null) {
+            survivalLocationListener.stop();
+            survivalLocationListener.flushOnDisable();
+        }
         if (locationRepository != null) locationRepository.close();
         if (messages != null) messages.shutdown();
         if (discordService != null) discordService.shutdown();
