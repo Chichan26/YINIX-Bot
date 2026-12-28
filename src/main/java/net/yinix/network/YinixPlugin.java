@@ -77,7 +77,7 @@ public final class YinixPlugin extends JavaPlugin implements CommandExecutor {
         }
 
         announcementService = new AnnouncementService(this, configManager, databaseManager, schedulerUtil, auditService, messages);
-        crossChatService = new CrossChatService(configManager, eventBus, messages);
+        crossChatService = new CrossChatService(configManager, eventBus, schedulerUtil, messages);
         linkingService = new AccountLinkingService(configManager, databaseManager, schedulerUtil, identityResolver, auditService, messages);
         altDetectionService = new AltDetectionService(configManager, databaseManager, discordService, auditService, schedulerUtil, getLogger(), messages);
         yunaService = new YunaService(this, configManager, discordService, eventBus, messages);
@@ -157,6 +157,7 @@ public final class YinixPlugin extends JavaPlugin implements CommandExecutor {
             survivalLocationListener.flushOnDisable();
         }
         if (locationRepository != null) locationRepository.close();
+        if (crossChatService != null) crossChatService.shutdown();
         if (messages != null) messages.shutdown();
         if (discordService != null) discordService.shutdown();
         if (databaseManager != null) databaseManager.close();
