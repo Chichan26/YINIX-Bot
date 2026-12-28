@@ -61,6 +61,13 @@ public final class DiscordService {
         return jda;
     }
 
+    public void updateActivity(String activity) {
+        JDA current = this.jda;
+        if (current != null && activity != null && !activity.isBlank()) {
+            current.getPresence().setActivity(Activity.playing(activity));
+        }
+    }
+
     public void shutdown() {
         JDA current = this.jda;
         if (current == null) {

@@ -71,6 +71,7 @@ linking:
   code-expiry-seconds: 300
   max-failed-attempts: 5
   lockout-seconds: 600
+  linked-role-id: ""
 
 moderation:
   warning-expiry-days: 60
@@ -93,18 +94,29 @@ alts:
   alert-cooldown-seconds: 3600
 
 yuna:
+  enabled: true
   provider: gemini
-  model: gemini-3.5-flash-lite
+  base-url: ""
+  model: gemini-2.5-flash
+  max-concurrent-requests: 5
+  discord-allowed-channels: []
+  discord-blocked-channels: []
   personality:
     enabled: true
     emoticons-enabled: true
     emoticon-frequency: 0.2
+  memory:
+    enabled: true
+    persist: true
+    max-turns: 3
+    ttl-minutes: 20
+    max-chars: 900
   allow-general-answers: true
   cooldown-seconds: 30
   daily-quota: 0
   web-search:
     enabled: false
-    model: openai/gpt-oss-20b
+    model: gemini-2.5-flash
     per-player-daily-limit: 3
     server-daily-limit: 30
     include-domains:

@@ -1,5 +1,9 @@
 package net.yinix.network.yuna;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import net.yinix.network.api.AiProvider;
 
 import java.net.URI;
@@ -14,7 +18,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
 
 /**
- * OpenAI-compatible REST adapter with non-blocking retry-once on 429/timeout and safe diagnostics.
+ * OpenAI-compatible REST adapter with Gson serialization/parsing, non-blocking retry-once on 429/timeout,
+ * and safe diagnostics.
  */
 public final class OpenAiCompatProvider implements AiProvider {
     private final String providerName;
@@ -24,13 +29,14 @@ public final class OpenAiCompatProvider implements AiProvider {
     private final HttpClient http;
     private final Logger logger;
 
-    public OpenAiCompatProvider(String providerName, String endpointUrl, String apiKey, String model, Logger logger) {
+    public OpenAiCompatProvider(String providerName, String endpointUrl, String apiKey, String model,
+                                HttpClient http, Logger logger) {
         this.providerName = providerName;
         this.endpointUrl = endpointUrl;
         this.apiKey = apiKey;
         this.model = model;
+        this.http = http;
         this.logger = logger;
-        this.http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
     }
 
     @Override
@@ -40,28 +46,43 @@ public final class OpenAiCompatProvider implements AiProvider {
 
     @Override
     public CompletableFuture<String> complete(String systemPrompt, List<Message> history, String userPrompt) {
+        return complete(systemPrompt, history, userPrompt, 220);
+    }
+
+    @Override
+    public CompletableFuture<String> complete(String systemPrompt, List<Message> history, String userPrompt, int maxTokens) {
         if (apiKey == null || apiKey.isBlank()) {
             return CompletableFuture.failedFuture(new IllegalStateException("Missing AI API key"));
         }
-        StringBuilder messagesJson = new StringBuilder("[");
-        messagesJson.append("{\"role\":\"system\",\"content\":").append(jsonEscape(systemPrompt)).append("}");
+        JsonArray messages = new JsonArray();
+        messages.add(roleMessage("system", systemPrompt));
         for (Message m : history) {
-            messagesJson.append(",{\"role\":").append(jsonEscape(m.role()))
-                    .append(",\"content\":").append(jsonEscape(m.content())).append("}");
+            messages.add(roleMessage(m.role(), m.content()));
         }
-        messagesJson.append(",{\"role\":\"user\",\"content\":").append(jsonEscape(userPrompt)).append("}]");
+        messages.add(roleMessage("user", userPrompt));
 
-        String body = "{\"model\":" + jsonEscape(model) + ",\"max_tokens\":220,\"temperature\":0.3,\"messages\":" + messagesJson + "}";
+        JsonObject payload = new JsonObject();
+        payload.addProperty("model", model);
+        payload.addProperty("max_tokens", Math.max(40, maxTokens));
+        payload.addProperty("temperature", 0.3);
+        payload.add("messages", messages);
 
         HttpRequest req = HttpRequest.newBuilder()
                 .uri(URI.create(endpointUrl))
                 .timeout(Duration.ofSeconds(10))
                 .header("Content-Type", "application/json")
                 .header("Authorization", "Bearer " + apiKey)
-                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .POST(HttpRequest.BodyPublishers.ofString(payload.toString()))
                 .build();
 
         return sendWithRetry(req, true);
+    }
+
+    private static JsonObject roleMessage(String role, String content) {
+        JsonObject msg = new JsonObject();
+        msg.addProperty("role", role);
+        msg.addProperty("content", content == null ? "" : content);
+        return msg;
     }
 
     private CompletableFuture<String> sendWithRetry(HttpRequest req, boolean allowRetry) {
@@ -72,7 +93,6 @@ public final class OpenAiCompatProvider implements AiProvider {
                     if (err != null) {
                         Throwable cause = err.getCause() != null ? err.getCause() : err;
                         logger.warning("[Yuna AI] model=" + model + " error=" + cause.getClass().getSimpleName() + " time=" + ms + "ms");
-                        logger.warning("[Yuna debug] request failed: " + cause.getClass().getSimpleName());
                         if (allowRetry && cause instanceof HttpTimeoutException) {
                             return CompletableFuture.supplyAsync(() -> null,
                                     CompletableFuture.delayedExecutor(1, TimeUnit.SECONDS))
@@ -87,26 +107,19 @@ public final class OpenAiCompatProvider implements AiProvider {
                     String retryAfter = resp.headers().firstValue("retry-after").orElse("-");
 
                     if (status >= 200 && status < 300) {
-                        String usage = extractUsage(resp.body());
-                        logger.info("[Yuna AI] model=" + model + " status=" + status + " time=" + ms + "ms usage=" + usage
-                                + " remReq=" + remReq + " remTok=" + remTok);
-                        String extracted = extractContent(resp.body());
-                        String finish = debugField(resp.body(), "finish_reason");
-                        int choices = countOccurrences(resp.body(), "\"index\"");
-                        boolean contentPresent = resp.body() != null && resp.body().contains("\"content\":");
-                        boolean refusalPresent = resp.body() != null && resp.body().contains("\"refusal\":");
-                        if (extracted == null || extracted.isBlank())
-                            logger.warning("[Yuna debug] blank content: status=" + status + " finish_reason=" + finish + " choices=" + choices + " content_present=" + contentPresent + " refusal_present=" + refusalPresent + " body_head=" + head(resp.body(), 400));
-                        else
-                            logger.info("[Yuna debug] ok finish_reason=" + finish + " reply_chars=" + extracted.length());
-                        return CompletableFuture.completedFuture(extracted);
+                        ParsedCompletion parsed = parseCompletion(resp.body());
+                        logger.info("[Yuna AI] model=" + model + " status=" + status + " time=" + ms + "ms usage=" + parsed.usage()
+                                + " finish=" + parsed.finishReason() + " remReq=" + remReq + " remTok=" + remTok);
+                        if (parsed.content() == null || parsed.content().isBlank()) {
+                            logger.warning("[Yuna AI] blank content: status=" + status + " finish=" + parsed.finishReason()
+                                    + " body_head=" + head(resp.body(), 300));
+                        }
+                        return CompletableFuture.completedFuture(parsed.content());
                     }
 
-                    String errBody = resp.body() != null ? resp.body().replaceAll("\\s+", " ") : "";
-                    if (errBody.length() > 200) errBody = errBody.substring(0, 200) + "...";
+                    String errBody = head(resp.body(), 200);
                     logger.warning("[Yuna AI] model=" + model + " status=" + status + " time=" + ms + "ms retryAfter="
                             + retryAfter + " remReq=" + remReq + " remTok=" + remTok + " body=" + errBody);
-                    logger.warning("[Yuna debug] http error: status=" + status + " body_head=" + head(resp.body(), 300));
 
                     if (status == 429 && allowRetry) {
                         long waitSec = parseRetryAfter(retryAfter);
@@ -126,57 +139,57 @@ public final class OpenAiCompatProvider implements AiProvider {
         public BusyException(String msg) { super(msg); }
     }
 
+    public record ParsedCompletion(String content, String finishReason, String usage) {}
+
+    public static ParsedCompletion parseCompletion(String json) {
+        if (json == null || json.isBlank()) return new ParsedCompletion(null, "missing", "-");
+        try {
+            JsonObject root = JsonParser.parseString(json).getAsJsonObject();
+            String usage = root.has("usage") && root.get("usage").isJsonObject()
+                    ? root.get("usage").toString() : "-";
+            if (!root.has("choices") || !root.get("choices").isJsonArray()) {
+                return new ParsedCompletion(null, "missing", usage);
+            }
+            JsonArray choices = root.getAsJsonArray("choices");
+            if (choices.isEmpty() || !choices.get(0).isJsonObject()) {
+                return new ParsedCompletion(null, "empty", usage);
+            }
+            JsonObject first = choices.get(0).getAsJsonObject();
+            String finish = first.has("finish_reason") && !first.get("finish_reason").isJsonNull()
+                    ? first.get("finish_reason").getAsString() : "missing";
+            if (!first.has("message") || !first.get("message").isJsonObject()) {
+                return new ParsedCompletion(null, finish, usage);
+            }
+            JsonObject msg = first.getAsJsonObject("message");
+            JsonElement contentEl = msg.get("content");
+            if (contentEl == null || contentEl.isJsonNull()) {
+                return new ParsedCompletion(null, finish, usage);
+            }
+            if (contentEl.isJsonPrimitive()) {
+                return new ParsedCompletion(contentEl.getAsString().trim(), finish, usage);
+            }
+            if (contentEl.isJsonArray()) {
+                StringBuilder out = new StringBuilder();
+                for (JsonElement part : contentEl.getAsJsonArray()) {
+                    if (part.isJsonObject() && part.getAsJsonObject().has("text")) {
+                        out.append(part.getAsJsonObject().get("text").getAsString());
+                    }
+                }
+                return new ParsedCompletion(out.toString().trim(), finish, usage);
+            }
+            return new ParsedCompletion(null, finish, usage);
+        } catch (Exception e) {
+            return new ParsedCompletion(null, "parse_error", "-");
+        }
+    }
+
     private static long parseRetryAfter(String raw) {
         try { return Long.parseLong(raw.trim()); } catch (Exception e) { return 1L; }
     }
 
-    private static String extractUsage(String json) {
-        int idx = json.indexOf("\"usage\":{");
-        if (idx < 0) return "-";
-        int end = json.indexOf("}", idx);
-        return end > idx ? json.substring(idx + 8, end + 1) : "-";
-    }
-
-    private static String extractContent(String json) {
-        int idx = json.indexOf("\"content\":\"");
-        if (idx < 0) return "I'm not sure right now—please ask a staff member!";
-        int start = idx + 11;
-        StringBuilder out = new StringBuilder();
-        boolean esc = false;
-        for (int i = start; i < json.length(); i++) {
-            char c = json.charAt(i);
-            if (esc) {
-                if (c == 'n') out.append('\n');
-                else if (c == '"') out.append('"');
-                else if (c == '\\') out.append('\\');
-                else out.append(c);
-                esc = false;
-            } else if (c == '\\') {
-                esc = true;
-            } else if (c == '"') {
-                break;
-            } else {
-                out.append(c);
-            }
-        }
-        return out.toString().trim();
-    }
-
-    private static String debugField(String json, String field) {
-        try {
-            int i=json.indexOf("\""+field+"\":"); if(i<0) return "missing";
-            int start=i+field.length()+3, end=json.indexOf(',',start); if(end<0) end=json.indexOf('}',start);
-            return end>start?json.substring(start,end).replace("\"","").trim():"unparsed";
-        } catch (Exception e) { return "unparsed"; }
-    }
-    private static int countOccurrences(String text,String needle) { int count=0,at=0; while(text!=null&&(at=text.indexOf(needle,at))>=0){count++;at+=needle.length();} return count; }
-    private static String head(String text,int limit) { if(text==null) return "missing"; String value=text.replaceAll("\\s+"," "); return value.length()>limit?value.substring(0,limit):value; }
-
-    private static String jsonEscape(String s) {
-        if (s == null) return "\"\"";
-        return "\"" + s.replace("\\", "\\\\")
-                .replace("\"", "\\\"")
-                .replace("\n", "\\n")
-                .replace("\r", "") + "\"";
+    private static String head(String text, int limit) {
+        if (text == null) return "missing";
+        String value = text.replaceAll("\\s+", " ");
+        return value.length() > limit ? value.substring(0, limit) + "..." : value;
     }
 }

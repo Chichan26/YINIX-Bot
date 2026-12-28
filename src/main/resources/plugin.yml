@@ -56,6 +56,9 @@ commands:
   survival:
     description: ""
     usage: ""
+  pvp:
+    description: ""
+    usage: ""
 
 permissions:
   yinix.admin:
@@ -95,3 +98,8 @@ permissions:
     default: op
   yinix.survival:
     default: true
+  yinix.pvp:
+    default: true
+  yinix.yuna.bypass:
+    description: Bypass Yuna cooldown and daily quota limits.
+    default: op

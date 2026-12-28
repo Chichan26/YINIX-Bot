@@ -12,4 +12,8 @@ public interface AiProvider {
     String name();
 
     CompletableFuture<String> complete(String systemPrompt, List<Message> history, String userPrompt);
+
+    default CompletableFuture<String> complete(String systemPrompt, List<Message> history, String userPrompt, int maxTokens) {
+        return complete(systemPrompt, history, userPrompt);
+    }
 }

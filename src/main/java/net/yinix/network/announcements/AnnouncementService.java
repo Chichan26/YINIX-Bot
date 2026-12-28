@@ -8,18 +8,14 @@ import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel;
 import net.dv8tion.jda.api.events.interaction.ModalInteractionEvent;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
-import net.dv8tion.jda.api.interactions.commands.OptionType;
-import net.dv8tion.jda.api.interactions.commands.build.Commands;
-import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 import net.dv8tion.jda.api.interactions.components.text.TextInput;
 import net.dv8tion.jda.api.interactions.components.text.TextInputStyle;
 import net.dv8tion.jda.api.interactions.modals.Modal;
-import net.kyori.adventure.text.Component;
 import net.yinix.network.config.ConfigManager;
 import net.yinix.network.core.AuditService;
 import net.yinix.network.core.SchedulerUtil;
-import net.yinix.network.storage.DatabaseManager;
 import net.yinix.network.messages.MessageCatalog;
+import net.yinix.network.storage.DatabaseManager;
 import org.bukkit.Bukkit;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.Plugin;
@@ -32,17 +28,21 @@ import java.sql.ResultSet;
 import java.time.Instant;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Step 1: Discord slash command (/announce) + modal + editable templates + scheduling.
  */
 public final class AnnouncementService extends ListenerAdapter {
-    private static final List<String> CATEGORIES = List.of(
-            "MAINTENANCE", "DOWNTIME", "EVENT", "UPDATE",
-            "CHANGELOG", "GIVEAWAY", "STAFF_RECRUITMENT", "SPONSOR"
-    );
+    private static final Pattern DELAY_PATTERN = Pattern.compile("^(\\d+)([smhd]?)$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SNOWFLAKE_PATTERN = Pattern.compile("^\\d{17,20}$");
 
     private final Plugin plugin;
     private final ConfigManager config;
@@ -51,7 +51,7 @@ public final class AnnouncementService extends ListenerAdapter {
     private final AuditService audit;
     private final Logger logger;
     private final MessageCatalog messages;
-    private YamlConfiguration templates;
+    private volatile YamlConfiguration templates;
 
     public AnnouncementService(Plugin plugin, ConfigManager config, DatabaseManager db,
                                SchedulerUtil scheduler, AuditService audit, MessageCatalog messages) {
@@ -76,32 +76,93 @@ public final class AnnouncementService extends ListenerAdapter {
     public void registerDiscord(JDA jda) {
         if (jda == null) return;
         jda.addEventListener(this);
-        // Poll scheduled announcements every 15 seconds
         Bukkit.getAsyncScheduler().runAtFixedRate(plugin, task -> pollScheduled(jda),
-                15, 15, java.util.concurrent.TimeUnit.SECONDS);
+                15, 15, TimeUnit.SECONDS);
     }
 
     @Override
     public void onSlashCommandInteraction(SlashCommandInteractionEvent event) {
         if (!"announce".equals(event.getName())) return;
         if (event.getMember() == null || !event.getMember().hasPermission(Permission.MANAGE_SERVER)) {
-            event.reply(messages.discord("announcement.no-permission", java.util.Map.of())).setEphemeral(true).queue();
+            event.reply(messages.discord("announcement.no-permission", Map.of())).setEphemeral(true).queue();
+            return;
+        }
+        String sub = event.getSubcommandName();
+        if ("list".equals(sub)) {
+            handleList(event);
+            return;
+        }
+        if ("cancel".equals(sub)) {
+            handleCancel(event);
             return;
         }
         String category = event.getOption("category") != null
                 ? event.getOption("category").getAsString() : "UPDATE";
 
-        Modal modal = Modal.create("yinix:announce:" + category, messages.discord("announcement.modal-title", java.util.Map.of("category", category)))
-                .addActionRow(TextInput.create("title", messages.discord("announcement.title-label", java.util.Map.of()), TextInputStyle.SHORT).setRequired(true).build())
-                .addActionRow(TextInput.create("body", messages.discord("announcement.body-label", java.util.Map.of()), TextInputStyle.PARAGRAPH).setRequired(true).build())
-                .addActionRow(TextInput.create("schedule", messages.discord("announcement.schedule-label", java.util.Map.of()), TextInputStyle.SHORT)
-                        .setRequired(false).setValue(messages.discord("announcement.schedule-default", java.util.Map.of())).build())
-                .addActionRow(TextInput.create("role", messages.discord("announcement.role-label", java.util.Map.of()), TextInputStyle.SHORT)
+        Modal modal = Modal.create("yinix:announce:" + category, messages.discord("announcement.modal-title", Map.of("category", category)))
+                .addActionRow(TextInput.create("title", messages.discord("announcement.title-label", Map.of()), TextInputStyle.SHORT).setRequired(true).build())
+                .addActionRow(TextInput.create("body", messages.discord("announcement.body-label", Map.of()), TextInputStyle.PARAGRAPH).setRequired(true).build())
+                .addActionRow(TextInput.create("schedule", messages.discord("announcement.schedule-label", Map.of()), TextInputStyle.SHORT)
+                        .setRequired(false).setValue(messages.discord("announcement.schedule-default", Map.of())).build())
+                .addActionRow(TextInput.create("role", messages.discord("announcement.role-label", Map.of()), TextInputStyle.SHORT)
                         .setRequired(false).build())
-                .addActionRow(TextInput.create("ingame", messages.discord("announcement.ingame-label", java.util.Map.of()), TextInputStyle.SHORT)
-                        .setRequired(false).setValue(messages.discord("announcement.ingame-default", java.util.Map.of())).build())
+                .addActionRow(TextInput.create("ingame", messages.discord("announcement.ingame-label", Map.of()), TextInputStyle.SHORT)
+                        .setRequired(false).setValue(messages.discord("announcement.ingame-default", Map.of())).build())
                 .build();
         event.replyModal(modal).queue();
+    }
+
+    private void handleList(SlashCommandInteractionEvent event) {
+        event.deferReply(true).queue(hook -> scheduler.runAsync(() -> {
+            List<String> lines = new java.util.ArrayList<>();
+            try (Connection conn = db.getConnection();
+                 PreparedStatement ps = conn.prepareStatement(
+                         "SELECT id, category, payload_json, scheduled_for FROM scheduled_announcements WHERE status = 'PENDING' ORDER BY scheduled_for LIMIT 15");
+                 ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    String payload = rs.getString("payload_json");
+                    String title = payload != null ? payload.split("\n---\n", 2)[0] : "Announcement";
+                    lines.add(messages.discord("announcement.list-item", Map.of(
+                            "id", Long.toString(rs.getLong("id")),
+                            "category", rs.getString("category"),
+                            "title", title,
+                            "timestamp", Long.toString(rs.getLong("scheduled_for") / 1000))));
+                }
+            } catch (Exception e) {
+                logger.log(Level.WARNING, "Failed to list scheduled announcements", e);
+                hook.sendMessage(messages.discord("common.generic-error", Map.of())).queue(null, err -> {});
+                return;
+            }
+            if (lines.isEmpty()) {
+                hook.sendMessage(messages.discord("announcement.list-empty", Map.of())).queue(null, err -> {});
+            } else {
+                hook.sendMessage(messages.discord("announcement.list-header", Map.of("text", String.join("\n", lines))))
+                        .queue(null, err -> {});
+            }
+        }));
+    }
+
+    private void handleCancel(SlashCommandInteractionEvent event) {
+        long id = event.getOption("id") != null ? event.getOption("id").getAsLong() : -1L;
+        String actorId = event.getUser().getId();
+        String actorName = event.getUser().getName();
+        event.deferReply(true).queue(hook -> scheduler.runAsync(() -> {
+            try (Connection conn = db.getConnection();
+                 PreparedStatement ps = conn.prepareStatement(
+                         "UPDATE scheduled_announcements SET status = 'CANCELLED' WHERE id = ? AND status = 'PENDING'")) {
+                ps.setLong(1, id);
+                int updated = ps.executeUpdate();
+                if (updated > 0) {
+                    audit.logAsync(actorId, actorName, "DISCORD", "ANNOUNCE_CANCEL", Long.toString(id), "");
+                    hook.sendMessage(messages.discord("announcement.cancelled", Map.of("id", Long.toString(id)))).queue(null, err -> {});
+                } else {
+                    hook.sendMessage(messages.discord("announcement.not-found", Map.of("id", Long.toString(id)))).queue(null, err -> {});
+                }
+            } catch (Exception e) {
+                logger.log(Level.WARNING, "Failed to cancel scheduled announcement #" + id, e);
+                hook.sendMessage(messages.discord("common.generic-error", Map.of())).queue(null, err -> {});
+            }
+        }));
     }
 
     @Override
@@ -115,12 +176,23 @@ public final class AnnouncementService extends ListenerAdapter {
         boolean ingame = event.getValue("ingame") != null
                 && "yes".equalsIgnoreCase(event.getValue("ingame").getAsString().trim());
 
-        long delaySec = parseDelaySeconds(delayRaw);
+        Optional<Long> parsedDelay = parseDelaySeconds(delayRaw);
+        if (parsedDelay.isEmpty()) {
+            event.reply(messages.discord("announcement.invalid-schedule", Map.of())).setEphemeral(true).queue();
+            return;
+        }
+        if (!roleId.isBlank() && !isAllowedRole(roleId)) {
+            event.reply(messages.discord("announcement.invalid-role", Map.of())).setEphemeral(true).queue();
+            return;
+        }
+
+        long delaySec = parsedDelay.get();
         long sendAt = Instant.now().plusSeconds(delaySec).toEpochMilli();
+        String authorName = event.getUser().getName();
 
         if (delaySec <= 0) {
-            publishNow(event.getJDA(), category, title, body, roleId, ingame, event.getUser().getAsTag());
-            event.reply(messages.discord("announcement.published", java.util.Map.of())).setEphemeral(true).queue();
+            publishNow(event.getJDA(), category, title, body, roleId, ingame, authorName);
+            event.reply(messages.discord("announcement.published", Map.of())).setEphemeral(true).queue();
         } else {
             scheduler.runAsync(() -> {
                 try (Connection conn = db.getConnection();
@@ -132,16 +204,16 @@ public final class AnnouncementService extends ListenerAdapter {
                     ps.setBoolean(4, ingame);
                     ps.setString(5, roleId);
                     ps.setLong(6, sendAt);
-                    ps.setString(7, event.getUser().getAsTag());
+                    ps.setString(7, authorName);
                     ps.executeUpdate();
                 } catch (Exception e) {
                     logger.log(Level.WARNING, "Failed to schedule announcement", e);
                 }
             });
-            event.reply(messages.discord("announcement.scheduled", java.util.Map.of("timestamp", Long.toString(sendAt / 1000))))
+            event.reply(messages.discord("announcement.scheduled", Map.of("timestamp", Long.toString(sendAt / 1000))))
                     .setEphemeral(true).queue();
         }
-        audit.logAsync(event.getUser().getId(), event.getUser().getAsTag(), "DISCORD",
+        audit.logAsync(event.getUser().getId(), authorName, "DISCORD",
                 "ANNOUNCE_" + category, title, "delay=" + delaySec + "s, ingame=" + ingame);
     }
 
@@ -183,18 +255,19 @@ public final class AnnouncementService extends ListenerAdapter {
         if (jda != null && channelId != null && !channelId.isBlank()) {
             GuildMessageChannel ch = jda.getChannelById(GuildMessageChannel.class, channelId);
             if (ch != null) {
-                String prefix = messages.discord("announcement.prefix-" + category.toLowerCase(java.util.Locale.ROOT), java.util.Map.of());
-                String hex = templates.getString("categories." + category + ".color", "#3498DB");
+                YamlConfiguration currentTemplates = this.templates;
+                String prefix = messages.discord("announcement.prefix-" + category.toLowerCase(Locale.ROOT), Map.of());
+                String hex = currentTemplates != null ? currentTemplates.getString("categories." + category + ".color", "#3498DB") : "#3498DB";
                 EmbedBuilder eb = new EmbedBuilder()
-                        .setTitle(messages.discord("announcement.embed-title", java.util.Map.of("category", prefix, "title", title)))
+                        .setTitle(messages.discord("announcement.embed-title", Map.of("category", prefix, "title", title)))
                         .setDescription(body)
-                        .setColor(Color.decode(hex))
-                        .setFooter(messages.discord("announcement.embed-footer", java.util.Map.of("author", author)))
+                        .setColor(parseColor(hex))
+                        .setFooter(messages.discord("announcement.embed-footer", Map.of("author", author)))
                         .setTimestamp(Instant.now());
 
                 var action = ch.sendMessageEmbeds(eb.build())
                         .setAllowedMentions(EnumSet.noneOf(Message.MentionType.class));
-                if (roleId != null && !roleId.isBlank()) {
+                if (roleId != null && !roleId.isBlank() && isAllowedRole(roleId)) {
                     action.setContent("<@&" + roleId + ">").mentionRoles(roleId);
                 }
                 action.queue(null, err -> logger.warning("Failed to send announcement to " + channelId + ": " + err.getMessage()));
@@ -203,18 +276,38 @@ public final class AnnouncementService extends ListenerAdapter {
             }
         }
         if (ingame) {
-            Bukkit.broadcast(messages.minecraft("announcement.ingame", java.util.Map.of("title", title)));
+            scheduler.runGlobal(() -> Bukkit.broadcast(messages.minecraft("announcement.ingame", Map.of("title", title))));
         }
     }
 
-    private long parseDelaySeconds(String raw) {
-        if (raw == null || raw.isBlank() || "0".equals(raw)) return 0;
+    private boolean isAllowedRole(String roleId) {
+        if (!SNOWFLAKE_PATTERN.matcher(roleId).matches()) return false;
+        YamlConfiguration currentTemplates = this.templates;
+        if (currentTemplates == null) return true;
+        List<String> whitelist = currentTemplates.getStringList("allowed-role-ids");
+        return whitelist.isEmpty() || whitelist.contains(roleId);
+    }
+
+    private static Color parseColor(String hex) {
         try {
-            if (raw.endsWith("m")) return Long.parseLong(raw.substring(0, raw.length() - 1)) * 60;
-            if (raw.endsWith("h")) return Long.parseLong(raw.substring(0, raw.length() - 1)) * 3600;
-            return Long.parseLong(raw);
-        } catch (NumberFormatException e) {
-            return 0;
+            return Color.decode(hex != null && hex.startsWith("#") ? hex : "#" + hex);
+        } catch (Exception ignored) {
+            return new Color(0x3498DB);
         }
+    }
+
+    public static Optional<Long> parseDelaySeconds(String raw) {
+        if (raw == null || raw.isBlank() || "0".equals(raw.trim())) return Optional.of(0L);
+        Matcher m = DELAY_PATTERN.matcher(raw.trim());
+        if (!m.matches()) return Optional.empty();
+        long amount = Long.parseLong(m.group(1));
+        String unit = m.group(2).toLowerCase(Locale.ROOT);
+        return switch (unit) {
+            case "", "s" -> Optional.of(amount);
+            case "m" -> Optional.of(amount * 60L);
+            case "h" -> Optional.of(amount * 3600L);
+            case "d" -> Optional.of(amount * 86400L);
+            default -> Optional.empty();
+        };
     }
 }

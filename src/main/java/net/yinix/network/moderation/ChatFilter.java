@@ -6,7 +6,9 @@ import org.bukkit.plugin.Plugin;
 
 import java.io.File;
 import java.text.Normalizer;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -18,27 +20,36 @@ public final class ChatFilter implements ChatFilterService {
     private static final Pattern ZERO_WIDTH = Pattern.compile("[\\u200B-\\u200D\\uFEFF]");
     private static final Pattern REPEATS = Pattern.compile("(.)\\1{2,}");
 
+    private final Plugin plugin;
     private volatile Set<String> blockedWords = Set.of();
     private volatile Set<String> allowList = Set.of();
 
     public ChatFilter(Plugin plugin) {
-        if (plugin != null) {
-            File file = new File(plugin.getDataFolder(), "filter-words.yml");
-            if (!file.exists()) {
-                plugin.saveResource("filter-words.yml", false);
-            }
-            YamlConfiguration cfg = YamlConfiguration.loadConfiguration(file);
-            setWordLists(new HashSet<>(cfg.getStringList("blocked")), new HashSet<>(cfg.getStringList("allowlist")));
+        this.plugin = plugin;
+        reload();
+    }
+
+    public void reload() {
+        if (plugin == null) return;
+        File file = new File(plugin.getDataFolder(), "filter-words.yml");
+        if (!file.exists()) {
+            plugin.saveResource("filter-words.yml", false);
         }
+        YamlConfiguration cfg = YamlConfiguration.loadConfiguration(file);
+        setWordLists(new HashSet<>(cfg.getStringList("blocked")), new HashSet<>(cfg.getStringList("allowlist")));
     }
 
     public void setWordLists(Set<String> blocked, Set<String> allow) {
         Set<String> b = new HashSet<>();
-        for (String w : blocked) b.add(w.toLowerCase());
+        for (String w : blocked) {
+            if (w != null && !w.isBlank()) b.add(w.toLowerCase().trim());
+        }
         Set<String> a = new HashSet<>();
-        for (String w : allow) a.add(w.toLowerCase());
-        this.blockedWords = b;
-        this.allowList = a;
+        for (String w : allow) {
+            if (w != null && !w.isBlank()) a.add(w.toLowerCase().trim());
+        }
+        this.blockedWords = Set.copyOf(b);
+        this.allowList = Set.copyOf(a);
     }
 
     @Override
@@ -47,22 +58,46 @@ public final class ChatFilter implements ChatFilterService {
             return new FilterResult(false, null, input);
         }
         String norm = normalize(input);
-        String[] tokens = norm.split("\\s+");
-        StringBuilder filteredTokens = new StringBuilder();
-        for (String t : tokens) {
-            if (!allowList.contains(t)) {
-                filteredTokens.append(t).append(' ');
+        String[] rawTokens = norm.split("\\s+");
+
+        // Collect non-allowlisted tokens and also collapse runs of short (1-2 char) spaced-out evasion tokens
+        // like "b a d w o r d" or "ba d wo rd" without gluing unrelated full words together ("as soon" / "pass soon").
+        List<String> candidates = new ArrayList<>();
+        StringBuilder spacedRun = new StringBuilder();
+        for (String token : rawTokens) {
+            if (token.isEmpty()) continue;
+            if (allowList.contains(token)) {
+                flushRun(spacedRun, candidates);
+                continue;
+            }
+            candidates.add(token);
+            if (token.length() <= 2) {
+                spacedRun.append(token);
+            } else {
+                flushRun(spacedRun, candidates);
             }
         }
-        String spaceCollapsed = filteredTokens.toString().replace(" ", "");
-        String withSpaces = filteredTokens.toString();
+        flushRun(spacedRun, candidates);
 
         for (String bad : blockedWords) {
-            if (withSpaces.contains(bad) || spaceCollapsed.contains(bad)) {
-                return new FilterResult(true, bad, input);
+            for (String candidate : candidates) {
+                if (bad.length() <= 3) {
+                    if (candidate.equals(bad)) {
+                        return new FilterResult(true, bad, input);
+                    }
+                } else if (candidate.contains(bad)) {
+                    return new FilterResult(true, bad, input);
+                }
             }
         }
         return new FilterResult(false, null, input);
+    }
+
+    private static void flushRun(StringBuilder run, List<String> candidates) {
+        if (run.length() >= 3) {
+            candidates.add(run.toString());
+        }
+        run.setLength(0);
     }
 
     public static String normalize(String input) {

@@ -7,7 +7,7 @@ messages:
   commands:
     yinix:
       description: 'Manage YINIX status, configuration, and message previews.'
-    usage: '/yinix status | reload | preview key'
+      usage: '/yinix status | reload | preview key'
     link:
       description: 'Link your Minecraft account with Discord.'
       usage: '/link [confirm|deny]'
@@ -15,14 +15,14 @@ messages:
       description: 'Unlink a Minecraft account from Discord.'
       usage: '/unlink [player]'
     alts:
-      description: 'Manage alt account allowlists.'
-      usage: '/alts allow player1 player2 [note]'
+      description: 'Manage alt account checks and allowlists.'
+      usage: '/alts check player | allow player1 player2 [note] | remove player1 player2'
     warn:
       description: 'Manage player warnings.'
-      usage: '/warn add | view ...'
+      usage: '/warn add | view | remove | clear ...'
     mute:
       description: 'Mute a player.'
-      usage: '/mute player [reason]'
+      usage: '/mute player [duration] [reason...]'
     unmute:
       description: 'Unmute a player.'
       usage: '/unmute player'
@@ -32,6 +32,18 @@ messages:
     chest:
       description: 'Manage container protection.'
       usage: '/chest public | private | trust | untrust | info | override'
+    setlobby:
+      description: 'Save the Lobby or PvP teleport location.'
+      usage: '/setlobby lobby | pvp [confirm]'
+    lobby:
+      description: 'Teleport to the Lobby.'
+      usage: '/lobby'
+    survival:
+      description: 'Return to your last Survival location.'
+      usage: '/survival'
+    pvp:
+      description: 'Teleport to the PvP lobby.'
+      usage: '/pvp'
   common:
     no-permission: '<red>You do not have permission to use this command.'
     players-only: '<red>Players only.'
@@ -65,6 +77,7 @@ messages:
     lobby-world-unloaded: '<red>The saved lobby world is not loaded. Please contact staff.'
     lobby-read-failed: '<red>The lobby location could not be read. Please contact staff.'
     survival-unavailable: '<red>The Survival destination is unavailable. Please contact staff.'
+    pvp-unavailable: '<red>The PvP destination is unavailable. Please contact staff.'
     already-in-survival: '<#7C4DFF>YINIX Network</#7C4DFF> <#B0BEC5>You are already in Yin Sanctuary; there is nowhere to teleport to. Use <#B388FF>/lobby</#B388FF> to leave.'
     countdown-actionbar: '<#B388FF>Hold still <#7C4DFF>{filled}</#7C4DFF><#B0BEC5>{empty}</#B0BEC5> <#B388FF>{seconds}s'
     countdown-title: '<#B388FF><bold>{seconds}'
@@ -73,6 +86,8 @@ messages:
     arrive-lobby-subtitle: '<#80CBC4>Welcome to the lobby'
     arrive-survival-title: '<#B388FF><bold>Yin Sanctuary'
     arrive-survival-subtitle: '<#80CBC4>Welcome back'
+    arrive-pvp-title: '<#FF5370><bold>Ix Arena'
+    arrive-pvp-subtitle: '<#B0BEC5>Welcome to PvP'
     countdown-cancelled-move: '<#FF5370>Teleport cancelled: you moved.'
     countdown-cancelled-damage: '<#FF5370>Teleport cancelled: you took damage.'
     countdown-cancelled-again: '<#FF5370>Teleport cancelled.'
@@ -96,6 +111,9 @@ messages:
   alts:
     no-permission: '<red>No permission.'
     allow-success: '<green>Allowlisted <white>{player1} <green>and <white>{player2}<green>.'
+    remove-success: '<yellow>Removed allowlist entry for <white>{player1} <yellow>and <white>{player2}<yellow>.'
+    check-none: '<green>No shared-IP alt matches found for <white>{player}<green>.'
+    check-found: '<yellow>Shared-IP matches for <white>{player}<yellow>: <white>{matches}'
     database-error: '<red>Database error. Please contact an administrator.'
   container:
     merge-denied: '<red>You cannot merge a chest with someone else’s protected chest.'
@@ -111,6 +129,7 @@ messages:
     override-enabled: '<green>Chest override enabled.'
     target-container: '<red>Look at a protected container within 5 blocks.'
     info: '<gold>[Container] <gray>Owner: <white>{owner} <gray>Mode: <aqua>{mode}'
+    trusted-list: '<gold>[Container] <gray>Trusted: <white>{players}'
     not-owner: '<red>You do not own this container.'
     public: '<green>Container is now PUBLIC.'
     private-mode: '<green>Container is now PRIVATE.'
@@ -137,8 +156,11 @@ messages:
     ban-kick: '<red>You have been banned (Review #{id}).'
     gui-title: 'YINIX Ban Reviews (L=Approve, R=Reject)'
     gui-item: 'Review #{id} ({uuid})'
+    gui-evidence: '<gray>Evidence: <white>{evidence}'
     gui-approve: '<green>Left-Click: Approve Ban'
     gui-reject: '<red>Right-Click: Reject'
+    mute-usage: '<yellow>Usage: /mute player [duration] [reason...]'
+    unmute-usage: '<yellow>Usage: /unmute player'
     mute-success: '<green>Muted {player} for {duration}.'
     unmute-success: '<green>Unmuted {player}.'
     warning-view: '<yellow>Warnings are tracked in the database ({days}-day expiry).'
@@ -182,3 +204,4 @@ messages:
     filtered: 'I cannot repeat that—please ask a staff member for help!'
     busy: 'Yuna is busy right now—please try again in a moment!'
     fallback: 'I am having trouble reaching my brain right now—please ask a staff member for help!'
+    memory-cleared: 'Okay, I cleared our recent conversation memory.'

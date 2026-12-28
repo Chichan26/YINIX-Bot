@@ -1,3 +1,0 @@
--- Applied transactionally by DatabaseManager so it can clean duplicate pending reviews first.
--- SQLite: CREATE UNIQUE INDEX ... ON ban_reviews (mc_uuid) WHERE status = 'PENDING'
--- MariaDB: generated nullable pending_mc_uuid plus a unique index (UNTESTED).

@@ -1,4 +1,5 @@
 # Secrets & local configs
+.agent/
 secrets.yml
 .env
 *.db

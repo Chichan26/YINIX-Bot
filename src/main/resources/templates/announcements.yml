@@ -1,3 +1,6 @@
+# Optional whitelist of Discord role IDs allowed for /announce role pings (empty = any numeric role ID)
+allowed-role-ids: []
+
 categories:
   MAINTENANCE:
     color: "#FFA500"
