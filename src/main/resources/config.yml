@@ -71,6 +71,7 @@ linking:
   code-expiry-seconds: 300
   max-failed-attempts: 5
   lockout-seconds: 600
+  linked-role-id: ""
 
 moderation:
   warning-expiry-days: 60
