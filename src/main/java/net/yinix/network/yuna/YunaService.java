@@ -55,6 +55,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
@@ -130,6 +131,20 @@ public final class YunaService extends ListenerAdapter implements Listener {
         reloadProvider();
         reloadKnowledge();
         reloadPersona();
+        if (plugin != null && db != null) {
+            Bukkit.getAsyncScheduler().runAtFixedRate(plugin, task -> purgeExpiredMemory(), 1, 24, TimeUnit.HOURS);
+        }
+    }
+
+    public void purgeExpiredMemory() {
+        if (db == null) return;
+        long ttlMs = Math.max(1L, config.getLong("yuna.memory.ttl-minutes", 20)) * 60_000L;
+        long cutoff = System.currentTimeMillis() - ttlMs;
+        try (Connection conn = db.getConnection();
+             PreparedStatement ps = conn.prepareStatement("DELETE FROM yuna_memory WHERE updated_at < ?")) {
+            ps.setLong(1, cutoff);
+            ps.executeUpdate();
+        } catch (Exception ignored) {}
     }
 
     public void reloadProvider() {
