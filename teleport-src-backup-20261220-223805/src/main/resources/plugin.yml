@@ -1,0 +1,99 @@
+name: YINIXNetwork
+version: ${version}
+main: net.yinix.network.YinixPlugin
+api-version: "1.21"
+folia-supported: true
+softdepend:
+  - floodgate
+  - LuckPerms
+authors:
+  - YINIX
+description: Unified Folia-compatible network system for YINIX (Discord, Linking, Moderation, Protection, Alts, Yuna).
+
+commands:
+  yinix:
+    description: ""
+    usage: ""
+    permission: yinix.admin
+  link:
+    description: ""
+    usage: ""
+    permission: yinix.link
+  unlink:
+    description: ""
+    usage: ""
+    permission: yinix.unlink
+  alts:
+    description: ""
+    usage: ""
+    permission: yinix.alts
+  warn:
+    description: ""
+    usage: ""
+  mute:
+    description: ""
+    usage: ""
+    permission: yinix.mute
+  unmute:
+    description: ""
+    usage: ""
+    permission: yinix.mute
+  banreview:
+    description: ""
+    usage: ""
+    permission: yinix.banreview
+  chest:
+    description: ""
+    usage: ""
+    permission: yinix.chest
+  setlobby:
+    description: ""
+    usage: ""
+    permission: yinix.setlobby
+  lobby:
+    description: ""
+    usage: ""
+  pvp:
+    description: ""
+    usage: ""
+  survival:
+    description: ""
+    usage: ""
+
+permissions:
+  yinix.admin:
+    default: op
+  yinix.link:
+    default: true
+  yinix.unlink:
+    default: true
+  yinix.unlink.others:
+    default: op
+  yinix.alts:
+    default: op
+  yinix.warn.manage:
+    default: op
+  yinix.warn.exempt:
+    default: op
+  yinix.warn.remove:
+    default: op
+  yinix.warn.clear:
+    default: op
+  yinix.warn.remove.self:
+    default: op
+  yinix.mute:
+    default: op
+  yinix.banreview:
+    default: op
+  yinix.chest:
+    default: true
+  yinix.chest.override:
+    default: op
+  yinix.setlobby:
+    default: op
+  yinix.lobby:
+    default: true
+  yinix.pvp:
+    default: true
+  yinix.survival:
+    default: true

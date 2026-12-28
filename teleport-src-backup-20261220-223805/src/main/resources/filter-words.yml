@@ -1,0 +1,12 @@
+# Multi-language blocked terms and allowlist (editable without rebuilding)
+blocked:
+  - badword
+  - slurplaceholder
+  - puta
+  - mierda
+allowlist:
+  - classic
+  - grass
+  - pass
+  - assistant
+  - title

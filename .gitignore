@@ -1,0 +1,16 @@
+# Secrets & local configs
+secrets.yml
+.env
+*.db
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
+# Build & release artifacts
+build/
+.gradle/
+.build-tools/
+.gradle-temp-diagnosis/
+releases/
+backups/
+server/
