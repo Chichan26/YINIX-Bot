@@ -29,6 +29,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 
@@ -165,12 +166,26 @@ public final class CrossChatService extends ListenerAdapter implements Listener 
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         refreshHead(event.getPlayer());
-        relayPresence(event.getPlayer(), true);
+        if (!config.getBoolean("join-teleport.enabled", true)) {
+            relayPresence(event.getPlayer(), event.getPlayer().getWorld(), true);
+        }
+    }
+
+    @EventHandler
+    public void onWorldChange(PlayerChangedWorldEvent event) {
+        String prevMode = resolveGamemode(event.getFrom());
+        String nextMode = resolveGamemode(event.getPlayer().getWorld());
+        if (prevMode != null && !prevMode.equals(nextMode)) {
+            relayPresence(event.getPlayer(), event.getFrom(), false);
+        }
+        if (nextMode != null && !nextMode.equals(prevMode)) {
+            relayPresence(event.getPlayer(), event.getPlayer().getWorld(), true);
+        }
     }
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
-        relayPresence(event.getPlayer(), false);
+        relayPresence(event.getPlayer(), event.getPlayer().getWorld(), false);
     }
 
     @EventHandler
@@ -191,8 +206,8 @@ public final class CrossChatService extends ListenerAdapter implements Listener 
         }
     }
 
-    private void relayPresence(Player player, boolean joining) {
-        String mode = resolveGamemode(player.getWorld());
+    private void relayPresence(Player player, World world, boolean joining) {
+        String mode = resolveGamemode(world);
         if (mode == null) return;
         String key = "Survival".equals(mode) ? "survival" : "duels";
         String channelId = channelForMode(mode);
