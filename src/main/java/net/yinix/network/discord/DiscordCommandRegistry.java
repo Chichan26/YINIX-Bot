@@ -6,6 +6,7 @@ import net.dv8tion.jda.api.interactions.commands.DefaultMemberPermissions;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
 import net.dv8tion.jda.api.interactions.commands.build.Commands;
 import net.dv8tion.jda.api.interactions.commands.build.OptionData;
+import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
 import net.yinix.network.config.ConfigManager;
 import net.yinix.network.messages.MessageCatalog;
 
@@ -51,7 +52,15 @@ public final class DiscordCommandRegistry {
         addChoice(configSetting, "config-choice-admin-log", "admin-log");
 
         var commands = List.of(
-                Commands.slash("announce", messages.discord("commands.announce-description", Map.of())).addOptions(announceCategory),
+                Commands.slash("announce", messages.discord("commands.announce-description", Map.of()))
+                        .setDefaultPermissions(DefaultMemberPermissions.enabledFor(Permission.MANAGE_SERVER))
+                        .addSubcommands(
+                                new SubcommandData("create", messages.discord("commands.announce-create-description", Map.of()))
+                                        .addOptions(announceCategory),
+                                new SubcommandData("list", messages.discord("commands.announce-list-description", Map.of())),
+                                new SubcommandData("cancel", messages.discord("commands.announce-cancel-description", Map.of()))
+                                        .addOption(OptionType.INTEGER, "id", messages.discord("commands.announce-cancel-id-option", Map.of()), true)
+                        ),
                 Commands.slash("link", messages.discord("commands.link-description", Map.of()))
                         .addOption(OptionType.STRING, "code", messages.discord("commands.link-code-option", Map.of()), true),
                 Commands.slash("config", messages.discord("commands.config-description", Map.of()))

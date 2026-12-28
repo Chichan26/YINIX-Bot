@@ -72,7 +72,7 @@
 | `/setlobby <lobby\|pvp> [confirm]` | Save the Lobby or PvP teleport location | `yinix.setlobby` |
 | `/lobby`, `/survival`, `/pvp` | Teleport between Lobby, Survival, and PvP | `yinix.lobby` / `yinix.survival` / `yinix.pvp` |
 
-**Discord Slash Commands:** `/announce <category>`, `/link <code>`, `/config <setting> <channel>`, `/status`
+**Discord Slash Commands:** `/announce <create|list|cancel>`, `/link <code>`, `/config <setting> <channel>`, `/status`
 
 </details>
 

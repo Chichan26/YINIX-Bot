@@ -87,6 +87,15 @@ public final class AnnouncementService extends ListenerAdapter {
             event.reply(messages.discord("announcement.no-permission", Map.of())).setEphemeral(true).queue();
             return;
         }
+        String sub = event.getSubcommandName();
+        if ("list".equals(sub)) {
+            handleList(event);
+            return;
+        }
+        if ("cancel".equals(sub)) {
+            handleCancel(event);
+            return;
+        }
         String category = event.getOption("category") != null
                 ? event.getOption("category").getAsString() : "UPDATE";
 
@@ -101,6 +110,59 @@ public final class AnnouncementService extends ListenerAdapter {
                         .setRequired(false).setValue(messages.discord("announcement.ingame-default", Map.of())).build())
                 .build();
         event.replyModal(modal).queue();
+    }
+
+    private void handleList(SlashCommandInteractionEvent event) {
+        event.deferReply(true).queue(hook -> scheduler.runAsync(() -> {
+            List<String> lines = new java.util.ArrayList<>();
+            try (Connection conn = db.getConnection();
+                 PreparedStatement ps = conn.prepareStatement(
+                         "SELECT id, category, payload_json, scheduled_for FROM scheduled_announcements WHERE status = 'PENDING' ORDER BY scheduled_for LIMIT 15");
+                 ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    String payload = rs.getString("payload_json");
+                    String title = payload != null ? payload.split("\n---\n", 2)[0] : "Announcement";
+                    lines.add(messages.discord("announcement.list-item", Map.of(
+                            "id", Long.toString(rs.getLong("id")),
+                            "category", rs.getString("category"),
+                            "title", title,
+                            "timestamp", Long.toString(rs.getLong("scheduled_for") / 1000))));
+                }
+            } catch (Exception e) {
+                logger.log(Level.WARNING, "Failed to list scheduled announcements", e);
+                hook.sendMessage(messages.discord("common.generic-error", Map.of())).queue(null, err -> {});
+                return;
+            }
+            if (lines.isEmpty()) {
+                hook.sendMessage(messages.discord("announcement.list-empty", Map.of())).queue(null, err -> {});
+            } else {
+                hook.sendMessage(messages.discord("announcement.list-header", Map.of("text", String.join("\n", lines))))
+                        .queue(null, err -> {});
+            }
+        }));
+    }
+
+    private void handleCancel(SlashCommandInteractionEvent event) {
+        long id = event.getOption("id") != null ? event.getOption("id").getAsLong() : -1L;
+        String actorId = event.getUser().getId();
+        String actorName = event.getUser().getName();
+        event.deferReply(true).queue(hook -> scheduler.runAsync(() -> {
+            try (Connection conn = db.getConnection();
+                 PreparedStatement ps = conn.prepareStatement(
+                         "UPDATE scheduled_announcements SET status = 'CANCELLED' WHERE id = ? AND status = 'PENDING'")) {
+                ps.setLong(1, id);
+                int updated = ps.executeUpdate();
+                if (updated > 0) {
+                    audit.logAsync(actorId, actorName, "DISCORD", "ANNOUNCE_CANCEL", Long.toString(id), "");
+                    hook.sendMessage(messages.discord("announcement.cancelled", Map.of("id", Long.toString(id)))).queue(null, err -> {});
+                } else {
+                    hook.sendMessage(messages.discord("announcement.not-found", Map.of("id", Long.toString(id)))).queue(null, err -> {});
+                }
+            } catch (Exception e) {
+                logger.log(Level.WARNING, "Failed to cancel scheduled announcement #" + id, e);
+                hook.sendMessage(messages.discord("common.generic-error", Map.of())).queue(null, err -> {});
+            }
+        }));
     }
 
     @Override
