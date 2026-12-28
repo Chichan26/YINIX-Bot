@@ -15,8 +15,8 @@ messages:
       description: 'Unlink a Minecraft account from Discord.'
       usage: '/unlink [player]'
     alts:
-      description: 'Manage alt account allowlists.'
-      usage: '/alts allow player1 player2 [note]'
+      description: 'Manage alt account checks and allowlists.'
+      usage: '/alts check player | allow player1 player2 [note] | remove player1 player2'
     warn:
       description: 'Manage player warnings.'
       usage: '/warn add | view | remove | clear ...'
@@ -99,6 +99,9 @@ messages:
   alts:
     no-permission: '<red>No permission.'
     allow-success: '<green>Allowlisted <white>{player1} <green>and <white>{player2}<green>.'
+    remove-success: '<yellow>Removed allowlist entry for <white>{player1} <yellow>and <white>{player2}<yellow>.'
+    check-none: '<green>No shared-IP alt matches found for <white>{player}<green>.'
+    check-found: '<yellow>Shared-IP matches for <white>{player}<yellow>: <white>{matches}'
     database-error: '<red>Database error. Please contact an administrator.'
   container:
     merge-denied: '<red>You cannot merge a chest with someone else’s protected chest.'
