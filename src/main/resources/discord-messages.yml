@@ -61,6 +61,8 @@ discord:
     ingame-default: 'yes'
     published: 'Announcement published!'
     scheduled: 'Announcement scheduled for <t:{timestamp}:F> (<t:{timestamp}:R>).'
+    invalid-schedule: 'Invalid schedule delay. Use 0, or a duration like 10m, 2h, or 1d.'
+    invalid-role: 'Invalid or disallowed role ID.'
     embed-title: '{category} | {title}'
     embed-footer: 'Posted by {author}'
   config:
