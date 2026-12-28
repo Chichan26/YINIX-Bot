@@ -41,18 +41,25 @@ public final class DatabaseManager {
             hikari.setPassword(config.getMariaPassword());
             hikari.setMaximumPoolSize(config.getMariaPoolSize());
             hikari.setDriverClassName("net.yinix.libs.mariadb.Driver");
+            hikari.setPoolName("YINIX-DB");
+            hikari.setConnectionTimeout(5000);
+            this.dataSource = new HikariDataSource(hikari);
+            runMigrations();
         } else {
-            this.dialect = "sqlite";
             if (!dataFolder.exists() && !dataFolder.mkdirs()) {
                 throw new SQLException("Failed to create plugin data folder: " + dataFolder);
             }
-            File dbFile = new File(dataFolder, config.getSqliteFile());
-            hikari.setJdbcUrl("jdbc:sqlite:" + dbFile.getAbsolutePath());
-            hikari.setMaximumPoolSize(1); // SQLite single-writer best practice
-            hikari.setConnectionInitSql("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;");
-            hikari.setDriverClassName("org.sqlite.JDBC");
+            initSqlite(new File(dataFolder, config.getSqliteFile()));
         }
+    }
 
+    public void initSqlite(File dbFile) throws SQLException {
+        this.dialect = "sqlite";
+        HikariConfig hikari = new HikariConfig();
+        hikari.setJdbcUrl("jdbc:sqlite:" + dbFile.getAbsolutePath());
+        hikari.setMaximumPoolSize(1); // SQLite single-writer best practice
+        hikari.setConnectionInitSql("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;");
+        hikari.setDriverClassName("org.sqlite.JDBC");
         hikari.setPoolName("YINIX-DB");
         hikari.setConnectionTimeout(5000);
         this.dataSource = new HikariDataSource(hikari);
